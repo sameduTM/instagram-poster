@@ -54,6 +54,26 @@ def publish_due_posts():
                 permalink=permalink,
             )
             logger.info("Published post %s -> media_id=%s", post["id"], media_id)
+
+            recurrence_type = post.get("recurrence_type")
+            if recurrence_type in ("daily_forever", "weekend_forever"):
+                start_dt = datetime.fromisoformat(post["scheduled_time"])
+                if start_dt.tzinfo is None:
+                    start_dt = start_dt.replace(tzinfo=timezone.utc)
+                start_dt = start_dt.astimezone(timezone.utc)
+                if recurrence_type == "weekend_forever":
+                    next_run = start_dt + timedelta(days=1 if start_dt.weekday() < 6 else 5)
+                else:
+                    next_run = start_dt + timedelta(days=1)
+                db.create_scheduled_post(
+                    account_id=post["account_id"],
+                    caption=post["caption"],
+                    media_url=post["media_url"],
+                    media_type=post["media_type"],
+                    scheduled_time=next_run.isoformat(),
+                    recurrence_type=recurrence_type,
+                )
+                logger.info("Created next daily recurrence for post %s at %s", post["id"], next_run.isoformat())
         except InstagramAPIError as e:
             logger.error("Failed to publish post %s: %s", post["id"], e)
             db.update_post_status(post["id"], "failed", error_message=str(e))

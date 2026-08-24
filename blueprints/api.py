@@ -30,7 +30,27 @@ def get_account():
 
 @api_bp.route("/posts", methods=["GET"])
 def list_posts():
-    return jsonify(db.get_all_posts())
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+        per_page = min(100, max(1, int(request.args.get("per_page", 20))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "page and per_page must be integers"}), 400
+
+    posts, total = db.get_posts_page(page, per_page)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    return jsonify(
+        {
+            "posts": posts,
+            "pagination": {
+                "page": page,
+                "per_page": per_page,
+                "total": total,
+                "total_pages": total_pages,
+                "has_previous": page > 1,
+                "has_next": page < total_pages,
+            },
+        }
+    )
 
 
 @api_bp.route("/posts/<int:post_id>", methods=["GET"])
@@ -71,6 +91,10 @@ def schedule_post():
     if media_type not in ("IMAGE", "VIDEO", "REELS"):
         return jsonify({"error": "media_type must be IMAGE, VIDEO, or REELS"}), 400
 
+    recurrence_type = (body.get("recurrence_type") or body.get("repeat") or "once").strip()
+    if recurrence_type not in ("once", "daily_30", "daily_forever", "weekend_forever"):
+        return jsonify({"error": "recurrence_type must be one of: once, daily_30, daily_forever, weekend_forever"}), 400
+
     scheduled_time = body.get("scheduled_time")
     if scheduled_time:
         try:
@@ -82,12 +106,47 @@ def schedule_post():
     else:
         scheduled_dt = datetime.now(timezone.utc)
 
+    if recurrence_type == "weekend_forever":
+        scheduled_dt = db.next_weekend_start(scheduled_dt)
+        post_id = db.create_scheduled_post(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.astimezone(timezone.utc).isoformat(),
+            recurrence_type="weekend_forever",
+        )
+        return jsonify({"id": post_id, "status": "pending", "recurrence_type": "weekend_forever"}), 201
+
+    if recurrence_type == "daily_30":
+        ids = db.create_daily_series(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.astimezone(timezone.utc).isoformat(),
+            recurrence_type="daily_30",
+        )
+        return jsonify({"ids": ids, "count": len(ids), "status": "pending"}), 201
+
+    if recurrence_type == "daily_forever":
+        post_id = db.create_scheduled_post(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.astimezone(timezone.utc).isoformat(),
+            recurrence_type="daily_forever",
+        )
+        return jsonify({"id": post_id, "status": "pending", "recurrence_type": "daily_forever"}), 201
+
     post_id = db.create_scheduled_post(
         account_id=account["id"],
         caption=caption,
         media_url=media_url,
         media_type=media_type,
         scheduled_time=scheduled_dt.astimezone(timezone.utc).isoformat(),
+        recurrence_type="once",
     )
     return jsonify({"id": post_id, "status": "pending"}), 201
 

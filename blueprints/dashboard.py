@@ -25,8 +25,27 @@ def _allowed_file(filename):
 @dashboard_bp.route("/")
 def index():
     account = db.get_active_account()
-    posts = db.get_all_posts()
-    return render_template("index.html", account=account, posts=posts)
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+        per_page = min(50, max(1, int(request.args.get("per_page", 10))))
+    except (TypeError, ValueError):
+        page, per_page = 1, 10
+
+    posts, total_posts = db.get_posts_page(page, per_page)
+    total_pages = max(1, (total_posts + per_page - 1) // per_page)
+    if page > total_pages:
+        page = total_pages
+        posts, total_posts = db.get_posts_page(page, per_page)
+
+    return render_template(
+        "index.html",
+        account=account,
+        posts=posts,
+        page=page,
+        per_page=per_page,
+        total_posts=total_posts,
+        total_pages=total_pages,
+    )
 
 
 @dashboard_bp.route("/upload", methods=["POST"])
@@ -63,6 +82,9 @@ def schedule_post():
     caption = request.form.get("caption", "").strip()
     media_type = request.form.get("media_type", "IMAGE")
     scheduled_time_local = request.form.get("scheduled_time", "").strip()
+    recurrence_type = (request.form.get("recurrence_type") or "once").strip()
+    if recurrence_type not in ("once", "daily_30", "daily_forever", "weekend_forever"):
+        recurrence_type = "once"
 
     if not media_url:
         flash("Media URL is required (upload a file above, or paste a public URL).", "error")
@@ -81,14 +103,47 @@ def schedule_post():
             flash("Invalid date/time format.", "error")
             return redirect(url_for("dashboard.index"))
 
-    db.create_scheduled_post(
-        account_id=account["id"],
-        caption=caption,
-        media_url=media_url,
-        media_type=media_type,
-        scheduled_time=scheduled_dt.isoformat(),
-    )
-    flash("Post scheduled.", "success")
+    if recurrence_type == "weekend_forever":
+        scheduled_dt = db.next_weekend_start(scheduled_dt)
+        post_id = db.create_scheduled_post(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.isoformat(),
+            recurrence_type="weekend_forever",
+        )
+        flash(f"Weekend recurrence started. First post id #{post_id} scheduled.", "success")
+    elif recurrence_type == "daily_30":
+        created_ids = db.create_daily_series(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.isoformat(),
+            recurrence_type="daily_30",
+        )
+        flash(f"Scheduled {len(created_ids)} daily posts for the next 30 days.", "success")
+    elif recurrence_type == "daily_forever":
+        post_id = db.create_scheduled_post(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.isoformat(),
+            recurrence_type="daily_forever",
+        )
+        flash(f"Daily recurrence started. First post id #{post_id} scheduled.", "success")
+    else:
+        db.create_scheduled_post(
+            account_id=account["id"],
+            caption=caption,
+            media_url=media_url,
+            media_type=media_type,
+            scheduled_time=scheduled_dt.isoformat(),
+            recurrence_type="once",
+        )
+        flash("Post scheduled.", "success")
     return redirect(url_for("dashboard.index"))
 
 

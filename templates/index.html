@@ -2,307 +2,244 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Instagram Auto-Poster</title>
-    <style>
-      body {
-        font-family:
-          -apple-system,
-          Segoe UI,
-          Roboto,
-          sans-serif;
-        max-width: 880px;
-        margin: 40px auto;
-        padding: 0 20px;
-        color: #222;
-      }
-      h1 {
-        font-size: 1.5rem;
-      }
-      h2 {
-        font-size: 1.1rem;
-        margin-top: 2.5rem;
-        border-bottom: 1px solid #eee;
-        padding-bottom: 6px;
-      }
-      .card {
-        background: #fafafa;
-        border: 1px solid #e5e5e5;
-        border-radius: 8px;
-        padding: 16px 20px;
-        margin-bottom: 16px;
-      }
-      .btn {
-        display: inline-block;
-        background: #2563eb;
-        color: #fff;
-        border: none;
-        padding: 8px 16px;
-        border-radius: 6px;
-        cursor: pointer;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      .btn-danger {
-        background: #dc2626;
-      }
-      .btn-secondary {
-        background: #555;
-      }
-      label {
-        display: block;
-        font-size: 0.85rem;
-        font-weight: 600;
-        margin-top: 12px;
-        margin-bottom: 4px;
-      }
-      input[type="text"],
-      input[type="url"],
-      input[type="datetime-local"],
-      textarea,
-      select,
-      input[type="file"] {
-        width: 100%;
-        padding: 8px;
-        border: 1px solid #ccc;
-        border-radius: 6px;
-        box-sizing: border-box;
-        font-size: 0.9rem;
-      }
-      textarea {
-        min-height: 70px;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 10px;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 8px;
-        border-bottom: 1px solid #eee;
-        font-size: 0.85rem;
-        vertical-align: top;
-      }
-      .status {
-        padding: 2px 8px;
-        border-radius: 10px;
-        font-size: 0.75rem;
-        font-weight: 600;
-      }
-      .status-pending {
-        background: #fef3c7;
-        color: #92400e;
-      }
-      .status-processing {
-        background: #dbeafe;
-        color: #1e40af;
-      }
-      .status-published {
-        background: #d1fae5;
-        color: #065f46;
-      }
-      .status-failed {
-        background: #fee2e2;
-        color: #991b1b;
-      }
-      .status-canceled {
-        background: #e5e7eb;
-        color: #374151;
-      }
-      .flash {
-        padding: 10px 14px;
-        border-radius: 6px;
-        margin-bottom: 10px;
-        font-size: 0.9rem;
-      }
-      .flash-success {
-        background: #d1fae5;
-        color: #065f46;
-      }
-      .flash-error {
-        background: #fee2e2;
-        color: #991b1b;
-      }
-      .muted {
-        color: #777;
-        font-size: 0.85rem;
-      }
-      form.inline {
-        display: inline;
-      }
-    </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
-    <h1>📸 Instagram Auto-Poster</h1>
-
-    {% with messages = get_flashed_messages(with_categories=true) %} {% for
-    category, message in messages %}
-    <div class="flash flash-{{ category }}">{{ message }}</div>
-    {% endfor %} {% endwith %}
-
-    <div class="card">
-      {% if account %}
-      <strong>Connected:</strong> @{{ account.username }} (IG user id {{
-      account.ig_user_id }})<br />
-      <span class="muted"
-        >Token expires: {{ account.token_expires_at }} — auto-refreshed daily by
-        the scheduler.</span
-      >
-      {% else %}
-      <strong>No Instagram account connected.</strong>
-      <p class="muted">
-        You'll need a Meta Developer app with the Instagram product set up (see
-        README.md).
-      </p>
-      <a class="btn" href="{{ url_for('auth.login') }}"
-        >Connect Instagram Account</a
-      >
-      {% endif %}
-    </div>
-
-    {% if account %}
-    <h2>1. Upload media</h2>
-    <div class="card">
-      <p class="muted">
-        Instagram fetches media from a public URL — it can't reach localhost. If
-        you're testing locally, run a tunnel (e.g. <code>ngrok http 5000</code>)
-        and set <code>BASE_URL</code> in <code>.env</code> to the tunnel URL
-        first.
-      </p>
-      <form
-        action="{{ url_for('dashboard.upload') }}"
-        method="post"
-        enctype="multipart/form-data"
-      >
-        <input
-          type="file"
-          name="media_file"
-          accept=".jpg,.jpeg,.png,.mp4,.mov"
-          required
-        />
-        <button class="btn" type="submit" style="margin-top: 10px">
-          Upload
-        </button>
-      </form>
-    </div>
-
-    <h2>2. Schedule a post</h2>
-    <div class="card">
-      <form action="{{ url_for('dashboard.schedule_post') }}" method="post">
-        <label>Media URL (public)</label>
-        <input
-          type="url"
-          name="media_url"
-          placeholder="https://..."
-          value="{{ request.args.get('prefill_url', '') }}"
-          required
-        />
-
-        <label>Media type</label>
-        <select
-          name="media_type"
-          id="media_type"
-          onchange="onTypeChange(this.value)"
-        >
-          <option value="IMAGE">Feed — Image (JPEG)</option>
-          <option value="VIDEO">Feed — Video</option>
-          <option value="REELS">Reel</option>
-          <option value="STORIES_IMAGE">Story — Image (JPEG, 9:16)</option>
-          <option value="STORIES_VIDEO">Story — Video (MP4, 9:16, ≤60s)</option>
-        </select>
-
-        <div id="caption_row">
-          <label
-            >Caption
-            <span style="color: #777; font-weight: 400"
-              >(not supported for Stories — ignored)</span
-            ></label
-          >
-          <textarea
-            name="caption"
-            maxlength="2200"
-            placeholder="Up to 2,200 characters for feed posts"
-          ></textarea>
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark">◎</div>
+          <div class="brand-copy">
+            <h1>Instagram Auto-Poster</h1>
+            <span>Publishing workspace</span>
+          </div>
         </div>
-
-        <script>
-          function onTypeChange(val) {
-            var isStory = val.startsWith("STORIES");
-            document.getElementById("caption_row").style.opacity = isStory
-              ? "0.4"
-              : "1";
-          }
-        </script>
-
-        <label
-          >Scheduled time (leave blank to publish at next scheduler tick)</label
-        >
-        <input type="datetime-local" name="scheduled_time" />
-
-        <button class="btn" type="submit" style="margin-top: 14px">
-          Schedule Post
-        </button>
-      </form>
-    </div>
-
-    <h2>Scheduled / posted</h2>
-    <table>
-      <tr>
-        <th>ID</th>
-        <th>Caption</th>
-        <th>Type</th>
-        <th>Scheduled</th>
-        <th>Status</th>
-        <th>Result</th>
-        <th></th>
-      </tr>
-      {% for p in posts %}
-      <tr>
-        <td>{{ p.id }}</td>
-        <td>
-          {{ (p.caption or '')[:40] }}{% if p.caption and p.caption|length > 40
-          %}…{% endif %}
-        </td>
-        <td>{{ p.media_type }}</td>
-        <td>{{ p.scheduled_time }}</td>
-        <td>
-          <span class="status status-{{ p.status }}">{{ p.status }}</span>
-        </td>
-        <td>
-          {% if p.permalink %}<a href="{{ p.permalink }}" target="_blank"
-            >view post</a
-          >{% endif %} {% if p.error_message %}<span
-            class="muted"
-            title="{{ p.error_message }}"
-            >⚠ error (hover)</span
-          >{% endif %}
-        </td>
-        <td>
-          {% if p.status == 'pending' %}
-          <form
-            class="inline"
-            action="{{ url_for('dashboard.publish_now', post_id=p.id) }}"
-            method="post"
-          >
-            <button class="btn btn-secondary" type="submit">Publish now</button>
-          </form>
-          <form
-            class="inline"
-            action="{{ url_for('dashboard.cancel', post_id=p.id) }}"
-            method="post"
-          >
-            <button class="btn btn-danger" type="submit">Cancel</button>
-          </form>
+        <div class="header-actions">
+          {% if account %}
+          <a class="btn btn-light" href="#">Active account</a>
+          {% else %}
+          <a class="btn btn-light" href="{{ url_for('auth.login') }}">Connect account</a>
           {% endif %}
-        </td>
-      </tr>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-wrap">
+      <section class="page-title">
+        <h2>Content Dashboard</h2>
+        <p class="muted">Plan, publish, and monitor your Instagram content.</p>
+      </section>
+
+      <div class="flash-stack">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+        {% endwith %}
+      </div>
+
+      {% if account %}
+      <section class="dashboard-grid">
+        <aside class="sidebar">
+          <section class="card account-card">
+            <div class="status-row">
+              <span class="status-dot"></span>
+              <span>Account connected</span>
+            </div>
+            <div class="connected-name">
+              <span class="profile">IG</span>
+              <div>
+                <div class="username">@{{ account.username }}</div>
+                <div class="small-text">IG user id {{ account.ig_user_id }}</div>
+              </div>
+            </div>
+            <p class="small-text">
+              Token expires: {{ account.token_expires_at }}<br />
+              Auto-refreshed daily by the scheduler.
+            </p>
+          </section>
+
+          <section class="card">
+            <h2>Workspace</h2>
+            <div class="kpi-row" style="grid-template-columns: 1fr;">
+              <div class="kpi">
+                <div class="label">Scheduled posts</div>
+                <div class="value">{{ posts|length }}</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Publishing notes</h2>
+            <p class="small-text">
+              Instagram fetches media from a public URL — it cannot reach localhost.
+              Use a tunnel such as <code>ngrok http 5000</code> for testing.
+            </p>
+          </section>
+        </aside>
+
+        <section class="content-main">
+          <section class="card hero-panel">
+            <div class="section-header">
+              <h2>1. Upload media</h2>
+              <span class="status status-published">Ready</span>
+            </div>
+            <div class="upload-drop-area">
+              <p class="small-text">
+                Upload JPEG, PNG, MP4 or MOV media to generate a public URL for publishing.
+              </p>
+              <form action="{{ url_for('dashboard.upload') }}" method="post" enctype="multipart/form-data">
+                <div class="form-layout">
+                  <input type="file" name="media_file" accept=".jpg,.jpeg,.png,.mp4,.mov" required />
+                  <button class="btn" type="submit">Upload media</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="card schedule-card">
+            <div class="section-header">
+              <h2>2. Schedule a post</h2>
+              <span class="small-text">Feed + Stories</span>
+            </div>
+            <div class="form-layout">
+              <form action="{{ url_for('dashboard.schedule_post') }}" method="post">
+                <div class="form-layout">
+                  <div>
+                    <label for="media_url">Media URL (public)</label>
+                    <input type="url" id="media_url" name="media_url" placeholder="https://..." value="{{ request.args.get('prefill_url', '') }}" required />
+                  </div>
+
+                  <div>
+                    <label for="media_type">Media type</label>
+                    <select name="media_type" id="media_type" onchange="onTypeChange(this.value)">
+                      <option value="IMAGE">Feed — Image (JPEG)</option>
+                      <option value="VIDEO">Feed — Video</option>
+                      <option value="REELS">Reel</option>
+                      <option value="STORIES_IMAGE">Story — Image (JPEG, 9:16)</option>
+                      <option value="STORIES_VIDEO">Story — Video (MP4, 9:16, ≤60s)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="recurrence_type">Posting pattern</label>
+                    <select name="recurrence_type" id="recurrence_type">
+                      <option value="once">One time only</option>
+                      <option value="daily_30">Post every day for 30 days</option>
+                      <option value="daily_forever">Post every day indefinitely</option>
+                      <option value="weekend_forever">Post every weekend (Friday-Sunday)</option>
+                    </select>
+                    <div class="small-text">Choose a repeating cadence for this same media.</div>
+                  </div>
+
+                  <div id="caption_row">
+                    <label for="caption">
+                      Caption <span class="subtle">(not supported for Stories — ignored)</span>
+                    </label>
+                    <textarea id="caption" name="caption" maxlength="2200" placeholder="Up to 2,200 characters for feed posts"></textarea>
+                  </div>
+
+                  <script>
+                    function onTypeChange(val) {
+                      var isStory = val.startsWith("STORIES");
+                      document.getElementById("caption_row").style.opacity = isStory ? "0.4" : "1";
+                    }
+                  </script>
+
+                  <div>
+                    <label for="scheduled_time">Scheduled time</label>
+                    <input type="datetime-local" id="scheduled_time" name="scheduled_time" />
+                    <div class="small-text">Leave blank to publish at the next scheduler tick.</div>
+                  </div>
+
+                  <button class="btn" type="submit">Schedule Post</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="card content-panel">
+            <div class="section-header">
+              <h2>Scheduled / posted</h2>
+              <span class="small-text">{{ total_posts }} total</span>
+            </div>
+            <div class="post-table-wrap">
+              <table class="table-posts">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Caption</th>
+                    <th>Type</th>
+                    <th>Scheduled</th>
+                    <th>Status</th>
+                    <th>Result</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for p in posts %}
+                  <tr>
+                    <td>#{{ p.id }}</td>
+                    <td>{{ (p.caption or '')[:40] }}{% if p.caption and p.caption|length > 40 %}…{% endif %}</td>
+                    <td>{{ p.media_type }}</td>
+                    <td>{{ p.scheduled_time }}</td>
+                    <td>
+                      <span class="status status-{{ p.status }}">{{ p.status }}</span>
+                    </td>
+                    <td>
+                      {% if p.permalink %}<a class="subtle-link" href="{{ p.permalink }}" target="_blank">view post</a>{% endif %}
+                      {% if p.error_message %}<span class="small-text" title="{{ p.error_message }}">⚠ error</span>{% endif %}
+                    </td>
+                    <td>
+                      {% if p.status == 'pending' %}
+                      <div class="table-actions">
+                        <form class="inline" action="{{ url_for('dashboard.publish_now', post_id=p.id) }}" method="post">
+                          <button class="btn btn-secondary" type="submit">Publish now</button>
+                        </form>
+                        <form class="inline" action="{{ url_for('dashboard.cancel', post_id=p.id) }}" method="post">
+                          <button class="btn btn-danger" type="submit">Cancel</button>
+                        </form>
+                      </div>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% else %}
+                  <tr>
+                    <td colspan="7" class="muted">No posts yet.</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% if total_pages > 1 %}
+            <nav class="pagination" aria-label="Posts pagination">
+              {% if page > 1 %}
+              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page - 1, per_page=per_page) }}">Previous</a>
+              {% else %}
+              <span class="btn btn-outline is-disabled">Previous</span>
+              {% endif %}
+              <span class="pagination-label">Page {{ page }} of {{ total_pages }}</span>
+              {% if page < total_pages %}
+              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page + 1, per_page=per_page) }}">Next</a>
+              {% else %}
+              <span class="btn btn-outline is-disabled">Next</span>
+              {% endif %}
+            </nav>
+            {% endif %}
+          </section>
+        </section>
+      </section>
       {% else %}
-      <tr>
-        <td colspan="7" class="muted">No posts yet.</td>
-      </tr>
-      {% endfor %}
-    </table>
-    {% endif %}
+      <section class="card">
+        <strong>No Instagram account connected.</strong>
+        <p class="muted">
+          You'll need a Meta Developer app with the Instagram product set up (see
+          README.md).
+        </p>
+        <a class="btn" href="{{ url_for('auth.login') }}">Connect Instagram Account</a>
+      </section>
+      {% endif %}
+    </main>
   </body>
 </html>
