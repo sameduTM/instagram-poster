@@ -50,12 +50,26 @@ def init_db():
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS app_settings (
+            name TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         """
     )
 
     columns = [row[1] for row in conn.execute("PRAGMA table_info(scheduled_posts)")]
     if "recurrence_type" not in columns:
         conn.execute("ALTER TABLE scheduled_posts ADD COLUMN recurrence_type TEXT NOT NULL DEFAULT 'once'")
+
+    conn.execute(
+        "INSERT OR IGNORE INTO app_settings (name, value) VALUES ('auto_delete_failed_posts', 'true')"
+    )
+    auto_delete = conn.execute(
+        "SELECT value FROM app_settings WHERE name='auto_delete_failed_posts'"
+    ).fetchone()
+    if auto_delete and auto_delete["value"] == "true":
+        conn.execute("DELETE FROM scheduled_posts WHERE status='failed'")
 
     conn.commit()
     conn.close()
@@ -206,22 +220,81 @@ def get_all_posts():
     return [dict(r) for r in rows]
 
 
-def get_posts_page(page=1, per_page=10):
+def get_setting(name, default=None):
+    conn = get_connection()
+    row = conn.execute("SELECT value FROM app_settings WHERE name=?", (name,)).fetchone()
+    conn.close()
+    return row["value"] if row else default
+
+
+def set_setting(name, value):
+    conn = get_connection()
+    conn.execute(
+        """INSERT INTO app_settings (name, value) VALUES (?, ?)
+           ON CONFLICT(name) DO UPDATE SET value=excluded.value""",
+        (name, str(value)),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_post_status_counts():
+    counts = {status: 0 for status in ("pending", "processing", "published", "failed", "canceled")}
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT status, COUNT(*) AS count FROM scheduled_posts GROUP BY status"
+    ).fetchall()
+    conn.close()
+    counts.update({row["status"]: row["count"] for row in rows if row["status"] in counts})
+    return counts
+
+
+def get_posts_page(page=1, per_page=10, status=None):
     """Return one page of posts and the total number of posts."""
     page = max(1, int(page))
     per_page = min(100, max(1, int(per_page)))
     offset = (page - 1) * per_page
 
     conn = get_connection()
-    rows = conn.execute(
-        """SELECT * FROM scheduled_posts
-           ORDER BY scheduled_time DESC
-           LIMIT ? OFFSET ?""",
-        (per_page, offset),
-    ).fetchall()
-    total = conn.execute("SELECT COUNT(*) FROM scheduled_posts").fetchone()[0]
+    if status in ("pending", "processing", "published", "failed", "canceled"):
+        rows = conn.execute(
+            """SELECT * FROM scheduled_posts WHERE status=?
+               ORDER BY scheduled_time DESC LIMIT ? OFFSET ?""",
+            (status, per_page, offset),
+        ).fetchall()
+        total = conn.execute(
+            "SELECT COUNT(*) FROM scheduled_posts WHERE status=?", (status,)
+        ).fetchone()[0]
+    else:
+        rows = conn.execute(
+            """SELECT * FROM scheduled_posts
+               ORDER BY scheduled_time DESC
+               LIMIT ? OFFSET ?""",
+            (per_page, offset),
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM scheduled_posts").fetchone()[0]
     conn.close()
     return [dict(row) for row in rows], total
+
+
+def delete_failed_posts():
+    conn = get_connection()
+    cursor = conn.execute("DELETE FROM scheduled_posts WHERE status='failed'")
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def delete_failed_post(post_id):
+    conn = get_connection()
+    cursor = conn.execute(
+        "DELETE FROM scheduled_posts WHERE id=? AND status='failed'", (post_id,)
+    )
+    deleted = cursor.rowcount == 1
+    conn.commit()
+    conn.close()
+    return deleted
 
 
 def get_due_posts(now_iso_str):
@@ -236,6 +309,13 @@ def get_due_posts(now_iso_str):
 
 def update_post_status(post_id, status, **fields):
     """fields can include: container_id, ig_media_id, permalink, error_message"""
+    if status == "failed" and get_setting("auto_delete_failed_posts", "true") == "true":
+        conn = get_connection()
+        conn.execute("DELETE FROM scheduled_posts WHERE id=?", (post_id,))
+        conn.commit()
+        conn.close()
+        return False
+
     allowed = {"container_id", "ig_media_id", "permalink", "error_message"}
     set_clauses = ["status=?", "updated_at=?"]
     values = [status, now_iso()]
@@ -249,7 +329,9 @@ def update_post_status(post_id, status, **fields):
         f"UPDATE scheduled_posts SET {', '.join(set_clauses)} WHERE id=?", values
     )
     conn.commit()
+    updated = conn.total_changes > 0
     conn.close()
+    return updated
 
 
 def cancel_post(post_id):

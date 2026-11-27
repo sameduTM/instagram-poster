@@ -189,5 +189,12 @@ def publish_now(post_id):
             }
         )
     except InstagramAPIError as e:
-        db.update_post_status(post_id, "failed", error_message=str(e))
-        return jsonify({"id": post_id, "status": "failed", "error": str(e)}), 502
+        retained = db.update_post_status(post_id, "failed", error_message=str(e))
+        return jsonify(
+            {
+                "id": post_id,
+                "status": "failed",
+                "error": str(e),
+                "post_deleted": not retained,
+            }
+        ), 502

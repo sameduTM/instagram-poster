@@ -31,7 +31,7 @@ publishing.
 
 **Critical constraint:** Instagram downloads your media from a public URL.
 It cannot reach `localhost`. For local testing you need a tunnel like
-[ngrok](https://ngrok.com/) (`ngrok http 5000`), and you must set `BASE_URL`
+[ngrok](https://ngrok.com/) (`ngrok http 5050`), and you must set `BASE_URL`
 in `.env` to that public tunnel URL. In production, deploy this app
 somewhere with a real public domain.
 
@@ -45,7 +45,7 @@ somewhere with a real public domain.
 2. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) → **Create App** → choose the **Business** app type.
 3. In your app's dashboard, find **Instagram** in the left sidebar → **API setup with Instagram login**.
 4. Under **3. Set up Instagram business login**:
-   - Add a redirect URI: `http://localhost:5000/auth/callback` (or your tunnel URL + `/auth/callback`)
+   - Add this exact redirect URI: `https://instagram.codeken.me/auth/callback`
    - Copy your **Instagram App ID** and **Instagram App Secret**
 5. Add yourself as an **Instagram tester** in the App Dashboard (Roles →
    Instagram testers) and accept the invite from within the Instagram app
@@ -65,7 +65,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 cp .env.example .env
-# now edit .env and fill in INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET
+# edit .env and fill in Meta credentials and a strong FLASK_SECRET_KEY
 ```
 
 ## 3. Run it
@@ -74,15 +74,47 @@ cp .env.example .env
 python app.py
 ```
 
-Visit `http://localhost:5000`, click **Connect Instagram Account**, and log in.
+Visit `http://localhost:5050`, click **Connect Instagram Account**, and log in.
+The app's default OAuth callback and media URL use
+`https://instagram.codeken.me`. For local-only testing, set
+`INSTAGRAM_REDIRECT_URI` to `http://localhost:5050/auth/callback` and register
+that exact URI in Meta. Instagram publishing still requires `BASE_URL` to be
+publicly reachable over HTTPS.
+
+### Run with Docker Compose
+
+The Compose setup runs a web service, a separate scheduler worker, and a
+one-time database initialization service. SQLite data and uploaded media are
+stored in named Docker volumes.
+
+```bash
+cp .env.example .env
+# Set the Meta app credentials, FLASK_SECRET_KEY, and public BASE_URL in .env.
+docker compose up --build -d
+```
+
+Open `https://instagram.codeken.me` (or `http://localhost:5050` if running
+locally). The default callback is
+`https://instagram.codeken.me/auth/callback`; register that exact URI in Meta.
+For publishing, `BASE_URL` must be a public HTTPS URL Instagram can use to fetch
+uploaded media.
+
+View service logs with `docker compose logs -f web scheduler`, and stop the
+services with `docker compose down`. The named volumes remain after stopping;
+`docker compose down -v` deletes the database and uploaded media.
+
+This two-service split is intended for a single host and one scheduler worker.
+It still shares a SQLite database and local upload volume; use a server database
+and object storage before scaling across multiple hosts.
 
 If testing locally, open a second terminal and run:
 ```bash
-ngrok http 5000
+ngrok http 5050
 ```
-Copy the `https://xxxx.ngrok-free.app` URL into `BASE_URL` in `.env`, restart
-the app, and also add `https://xxxx.ngrok-free.app/auth/callback` as a
-redirect URI in the App Dashboard.
+Copy the `https://xxxx.ngrok-free.app` URL into `BASE_URL` in `.env`, set
+`INSTAGRAM_REDIRECT_URI` to
+`https://xxxx.ngrok-free.app/auth/callback`, restart the app, and add that exact
+callback URI in the Meta App Dashboard.
 
 ## 4. Post something
 
@@ -92,10 +124,16 @@ In the dashboard:
 3. Pick a time, or leave it blank to publish on the next scheduler tick (~60s).
 4. Click **Schedule Post**.
 
+The post list can be filtered by status. Failed posts are automatically deleted
+by default; turn off **Auto-delete failed posts** above the list to keep failures
+available for review. When cleanup is off, you can delete a failed post
+individually or delete all failed posts at once. This preference is saved in the
+database and applies to future publishing failures.
+
 Or via the JSON API (handy for cron jobs / other scripts):
 
 ```bash
-curl -X POST http://localhost:5000/api/posts \
+curl -X POST http://localhost:5050/api/posts \
   -H "Content-Type: application/json" \
   -d '{
         "media_url": "https://your-public-host.com/photo.jpg",

@@ -6,7 +6,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from werkzeug.utils import secure_filename
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 import db
 from config import Config
@@ -31,19 +31,30 @@ def index():
     except (TypeError, ValueError):
         page, per_page = 1, 10
 
-    posts, total_posts = db.get_posts_page(page, per_page)
-    total_pages = max(1, (total_posts + per_page - 1) // per_page)
+    status_filter = request.args.get("status", "all")
+    if status_filter not in ("all", "pending", "failed", "published", "processing", "canceled"):
+        status_filter = "all"
+    selected_status = None if status_filter == "all" else status_filter
+
+    posts, matching_posts = db.get_posts_page(page, per_page, selected_status)
+    total_pages = max(1, (matching_posts + per_page - 1) // per_page)
     if page > total_pages:
         page = total_pages
-        posts, total_posts = db.get_posts_page(page, per_page)
+        posts, matching_posts = db.get_posts_page(page, per_page, selected_status)
+
+    status_counts = db.get_post_status_counts()
 
     return render_template(
         "index.html",
         account=account,
         posts=posts,
+        status_filter=status_filter,
+        status_counts=status_counts,
+        auto_delete_failed=db.get_setting("auto_delete_failed_posts", "true") == "true",
         page=page,
         per_page=per_page,
-        total_posts=total_posts,
+        total_posts=sum(status_counts.values()),
+        matching_posts=matching_posts,
         total_pages=total_pages,
     )
 
@@ -154,6 +165,38 @@ def cancel(post_id):
     return redirect(url_for("dashboard.index"))
 
 
+@dashboard_bp.route("/settings/failed-post-cleanup", methods=["POST"])
+def update_failed_post_cleanup():
+    enabled = request.form.get("auto_delete_failed") == "on"
+    db.set_setting("auto_delete_failed_posts", "true" if enabled else "false")
+    if enabled:
+        deleted = db.delete_failed_posts()
+        flash(f"Automatic cleanup enabled. Removed {deleted} failed post(s).", "success")
+    else:
+        flash("Automatic cleanup disabled. Failed posts will remain available to review.", "success")
+
+    status = request.form.get("status", "all")
+    if status not in ("all", "pending", "failed", "published", "processing", "canceled"):
+        status = "all"
+    return redirect(url_for("dashboard.index", status=status))
+
+
+@dashboard_bp.route("/posts/failed/delete", methods=["POST"])
+def delete_all_failed():
+    deleted = db.delete_failed_posts()
+    flash(f"Deleted {deleted} failed post(s).", "success")
+    return redirect(url_for("dashboard.index", status="failed"))
+
+
+@dashboard_bp.route("/posts/<int:post_id>/delete", methods=["POST"])
+def delete_failed(post_id):
+    if db.delete_failed_post(post_id):
+        flash(f"Failed post #{post_id} deleted.", "success")
+    else:
+        flash("That post is no longer available as a failed post.", "error")
+    return redirect(url_for("dashboard.index", status="failed"))
+
+
 @dashboard_bp.route("/posts/<int:post_id>/publish-now", methods=["POST"])
 def publish_now(post_id):
     """Bypasses the schedule and publishes immediately — handy for testing."""
@@ -177,7 +220,10 @@ def publish_now(post_id):
         )
         flash("Published!", "success")
     except InstagramAPIError as e:
-        db.update_post_status(post_id, "failed", error_message=str(e))
-        flash(f"Publish failed: {e}", "error")
+        retained = db.update_post_status(post_id, "failed", error_message=str(e))
+        message = f"Publish failed: {e}"
+        if not retained:
+            message += " The failed post was automatically removed."
+        flash(message, "error")
 
     return redirect(url_for("dashboard.index"))

@@ -15,12 +15,15 @@ class Config:
     INSTAGRAM_APP_SECRET = os.getenv("INSTAGRAM_APP_SECRET")
 
     # Must exactly match a "Valid OAuth Redirect URI" registered in the App Dashboard
-    REDIRECT_URI = os.getenv("INSTAGRAM_REDIRECT_URI", "http://localhost:5000/auth/callback")
+    REDIRECT_URI = os.getenv(
+        "INSTAGRAM_REDIRECT_URI",
+        "https://instagram.codeken.me/auth/callback",
+    )
 
     # Public base URL of THIS app. Instagram's servers must be able to reach
     # BASE_URL/static/uploads/<file> over the public internet to fetch your media.
     # Locally this means you need a tunnel (e.g. ngrok) — see README.
-    BASE_URL = os.getenv("BASE_URL", "http://localhost:5000")
+    BASE_URL = os.getenv("BASE_URL", "https://instagram.codeken.me")
 
     # Permissions requested from the user during OAuth.
     # instagram_business_basic is required for everything else to work.

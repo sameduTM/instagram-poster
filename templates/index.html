@@ -18,7 +18,7 @@
         </div>
         <div class="header-actions">
           {% if account %}
-          <a class="btn btn-light" href="#">Active account</a>
+          <span class="btn btn-light account-pill">Connected as @{{ account.username }}</span>
           {% else %}
           <a class="btn btn-light" href="{{ url_for('auth.login') }}">Connect account</a>
           {% endif %}
@@ -62,12 +62,11 @@
           </section>
 
           <section class="card">
-            <h2>Workspace</h2>
-            <div class="kpi-row" style="grid-template-columns: 1fr;">
-              <div class="kpi">
-                <div class="label">Scheduled posts</div>
-                <div class="value">{{ posts|length }}</div>
-              </div>
+            <h2>Post overview</h2>
+            <div class="overview-stats">
+              <div><span>Pending</span><strong>{{ status_counts.pending }}</strong></div>
+              <div><span>Failed</span><strong>{{ status_counts.failed }}</strong></div>
+              <div><span>Published</span><strong>{{ status_counts.published }}</strong></div>
             </div>
           </section>
 
@@ -161,9 +160,57 @@
 
           <section class="card content-panel">
             <div class="section-header">
-              <h2>Scheduled / posted</h2>
-              <span class="small-text">{{ total_posts }} total</span>
+              <div>
+                <h2>Your posts</h2>
+                <p class="small-text posts-summary">
+                  Showing {{ matching_posts }} of {{ total_posts }} post(s)
+                </p>
+              </div>
+              {% if status_counts.failed and not auto_delete_failed %}
+              <form action="{{ url_for('dashboard.delete_all_failed') }}" method="post"
+                    onsubmit="return confirm('Delete all failed posts? This cannot be undone.');">
+                <button class="btn btn-danger" type="submit">Delete all failed</button>
+              </form>
+              {% endif %}
             </div>
+
+            <nav class="post-filters" aria-label="Filter posts by status">
+              {% for filter_value, filter_label, filter_count in [
+                ('all', 'All', total_posts),
+                ('pending', 'Pending', status_counts.pending),
+                ('failed', 'Failed', status_counts.failed),
+                ('processing', 'Processing', status_counts.processing),
+                ('published', 'Published', status_counts.published),
+                ('canceled', 'Canceled', status_counts.canceled)
+              ] %}
+              <a class="filter-chip{% if status_filter == filter_value %} is-active{% endif %}"
+                 href="{{ url_for('dashboard.index', status=filter_value) }}"
+                 {% if status_filter == filter_value %}aria-current="page"{% endif %}>
+                {{ filter_label }} <span>{{ filter_count }}</span>
+              </a>
+              {% endfor %}
+            </nav>
+
+            <form class="cleanup-setting" action="{{ url_for('dashboard.update_failed_post_cleanup') }}" method="post">
+              <input type="hidden" name="status" value="{{ status_filter }}" />
+              <label class="toggle-label" for="auto_delete_failed">
+                <input type="checkbox" id="auto_delete_failed" name="auto_delete_failed"
+                       {% if auto_delete_failed %}checked{% endif %} />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>
+                  <strong>Auto-delete failed posts</strong>
+                  <small>
+                    {% if auto_delete_failed %}
+                    Failed posts are removed immediately. Turn this off to inspect and manually delete them.
+                    {% else %}
+                    Failed posts are kept so you can review errors and delete them when ready.
+                    {% endif %}
+                  </small>
+                </span>
+              </label>
+              <button class="btn btn-outline" type="submit">Save setting</button>
+            </form>
+
             <div class="post-table-wrap">
               <table class="table-posts">
                 <thead>
@@ -201,12 +248,29 @@
                           <button class="btn btn-danger" type="submit">Cancel</button>
                         </form>
                       </div>
+                      {% elif p.status == 'failed' %}
+                      <form class="inline" action="{{ url_for('dashboard.delete_failed', post_id=p.id) }}"
+                            method="post" onsubmit="return confirm('Delete failed post #{{ p.id }}? This cannot be undone.');">
+                        <button class="btn btn-danger" type="submit">Delete</button>
+                      </form>
                       {% endif %}
                     </td>
                   </tr>
                   {% else %}
                   <tr>
-                    <td colspan="7" class="muted">No posts yet.</td>
+                    <td colspan="7" class="muted empty-posts">
+                      {% if status_filter == 'failed' and auto_delete_failed %}
+                      Failed posts are automatically removed. Turn off auto-delete to keep future failures for review.
+                      {% elif status_filter == 'failed' %}
+                      No failed posts. Great job!
+                      {% elif status_filter == 'pending' %}
+                      No pending posts. Schedule something to get started.
+                      {% elif total_posts == 0 %}
+                      No posts yet. Upload media and schedule your first post above.
+                      {% else %}
+                      No posts match this filter.
+                      {% endif %}
+                    </td>
                   </tr>
                   {% endfor %}
                 </tbody>
@@ -215,13 +279,13 @@
             {% if total_pages > 1 %}
             <nav class="pagination" aria-label="Posts pagination">
               {% if page > 1 %}
-              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page - 1, per_page=per_page) }}">Previous</a>
+              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page - 1, per_page=per_page, status=status_filter) }}">Previous</a>
               {% else %}
               <span class="btn btn-outline is-disabled">Previous</span>
               {% endif %}
               <span class="pagination-label">Page {{ page }} of {{ total_pages }}</span>
               {% if page < total_pages %}
-              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page + 1, per_page=per_page) }}">Next</a>
+              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page + 1, per_page=per_page, status=status_filter) }}">Next</a>
               {% else %}
               <span class="btn btn-outline is-disabled">Next</span>
               {% endif %}

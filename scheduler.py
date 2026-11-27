@@ -14,6 +14,7 @@ publish at the right time.
 import logging
 from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.schedulers.blocking import BlockingScheduler
 
 import db
 from config import Config
@@ -109,8 +110,7 @@ def refresh_expiring_tokens():
             )
 
 
-def start_scheduler():
-    scheduler = BackgroundScheduler(timezone="UTC")
+def _configure_scheduler(scheduler):
     scheduler.add_job(
         publish_due_posts,
         "interval",
@@ -128,5 +128,14 @@ def start_scheduler():
         coalesce=True,
         next_run_time=datetime.now(timezone.utc),  # also run once at startup
     )
+    return scheduler
+
+
+def start_scheduler():
+    scheduler = _configure_scheduler(BackgroundScheduler(timezone="UTC"))
     scheduler.start()
     return scheduler
+
+
+def run_scheduler():
+    _configure_scheduler(BlockingScheduler(timezone="UTC")).start()

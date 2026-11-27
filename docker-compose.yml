@@ -1,0 +1,77 @@
+services:
+  db-init:
+    build: .
+    command: ["python", "db_init.py"]
+    environment:
+      DATABASE_PATH: /data/app.db
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-change-this-before-deploying}
+    volumes:
+      - app_data:/data
+    restart: "no"
+
+  web:
+    build: .
+    command:
+      [
+        "gunicorn",
+        "--bind",
+        "0.0.0.0:5050",
+        "--workers",
+        "2",
+        "--access-logfile",
+        "-",
+        "--error-logfile",
+        "-",
+        "app:app",
+      ]
+    environment:
+      DATABASE_PATH: /data/app.db
+      BASE_URL: ${BASE_URL:-https://instagram.codeken.me}
+      INSTAGRAM_REDIRECT_URI: ${INSTAGRAM_REDIRECT_URI:-https://instagram.codeken.me/auth/callback}
+      INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-change-this-before-deploying}
+    ports:
+      - "${PORT:-5050}:5050"
+    volumes:
+      - app_data:/data
+      - app_uploads:/app/static/uploads
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:5050/api/account', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  scheduler:
+    build: .
+    command: ["python", "scheduler_worker.py"]
+    environment:
+      DATABASE_PATH: /data/app.db
+      BASE_URL: ${BASE_URL:-https://instagram.codeken.me}
+      INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      FLASK_SECRET_KEY: ${FLASK_SECRET_KEY:-change-this-before-deploying}
+      SCHEDULER_INTERVAL_SECONDS: ${SCHEDULER_INTERVAL_SECONDS:-60}
+    volumes:
+      - app_data:/data
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  app_data:
+  app_uploads:
