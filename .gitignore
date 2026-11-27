@@ -2,8 +2,8 @@
 # app.db
 __pycache__/
 *.pyc
-static/uploads/*
-!static/uploads/.gitkeep
+#static/uploads/*
+# !static/uploads/.gitkeep
 venv/
 .venv/
 start_app.py
