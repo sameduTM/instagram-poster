@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 Entry point. Run with:  python app.py
 """
