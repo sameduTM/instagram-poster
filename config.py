@@ -2,9 +2,23 @@
 Central configuration, loaded from environment variables (.env file).
 """
 import os
+from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+def _web_url_or_none(value):
+    value = (value or "").strip()
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        return None
+    return value
 
 
 class Config:
@@ -24,6 +38,11 @@ class Config:
     # BASE_URL/static/uploads/<file> over the public internet to fetch your media.
     # Locally this means you need a tunnel (e.g. ngrok) — see README.
     BASE_URL = os.getenv("BASE_URL", "https://instagram.codeken.me")
+    WHATSAPP_AUTO_POSTER_URL = _web_url_or_none(
+        os.getenv("WHATSAPP_AUTO_POSTER_URL")
+    )
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+    OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
 
     # Permissions requested from the user during OAuth.
     # instagram_business_basic is required for everything else to work.

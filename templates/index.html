@@ -3,22 +3,114 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Instagram Auto-Poster</title>
+    <title>PostMuse · Instagram Publishing Studio</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
     <header class="app-header">
       <div class="header-inner">
         <div class="brand">
-          <div class="brand-mark">◎</div>
+          <div class="brand-mark" aria-hidden="true">◎</div>
           <div class="brand-copy">
-            <h1>Instagram Auto-Poster</h1>
+            <h1>PostMuse</h1>
             <span>Publishing workspace</span>
           </div>
         </div>
+        {% if account %}
+        <nav class="primary-nav" aria-label="Main navigation">
+          <a href="#dashboard">Dashboard</a>
+          <a href="#calendar">Calendar</a>
+          <a href="#insights">Insights</a>
+          <a href="#posts">Media</a>
+        </nav>
+        {% endif %}
         <div class="header-actions">
+          {% if whatsapp_auto_poster_url %}
+          <a class="whatsapp-quick" href="{{ whatsapp_auto_poster_url }}"
+             target="_blank" rel="noopener noreferrer" aria-label="Open WhatsApp Auto-Poster">
+            <span aria-hidden="true">↗</span><span>WhatsApp</span>
+          </a>
+          {% else %}
+          <span class="whatsapp-quick is-unconfigured"
+                title="Set WHATSAPP_AUTO_POSTER_URL to enable this link"
+                aria-disabled="true">
+            <span aria-hidden="true">↗</span><span>WhatsApp</span>
+          </span>
+          {% endif %}
           {% if account %}
-          <span class="btn btn-light account-pill">Connected as @{{ account.username }}</span>
+          <details class="header-menu account-menu">
+            <summary class="account-trigger">
+              <span class="account-trigger-avatar" aria-hidden="true">◎</span>
+              <span class="account-trigger-copy">
+                <small>POSTING AS</small>
+                <strong>@{{ account.username }}</strong>
+              </span>
+              <span class="menu-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="header-popover account-popover">
+              <p class="popover-heading">Instagram accounts</p>
+              {% for item in account_choices %}
+              {% if item.id == account.id %}
+              <div class="account-option is-current" aria-current="true">
+                <span class="account-option-avatar" aria-hidden="true">◎</span>
+                <span><strong>@{{ item.username }}</strong><small>Currently selected</small></span>
+                <span class="current-check" aria-hidden="true">✓</span>
+              </div>
+              {% else %}
+              <form action="{{ url_for('dashboard.switch_account') }}" method="post">
+                <input type="hidden" name="account_id" value="{{ item.id }}" />
+                <button class="account-option" type="submit">
+                  <span class="account-option-avatar" aria-hidden="true">◎</span>
+                  <span><strong>@{{ item.username }}</strong><small>Switch account</small></span>
+                </button>
+              </form>
+              {% endif %}
+              {% endfor %}
+              <a class="popover-action" href="{{ url_for('auth.login') }}">
+                <span aria-hidden="true">＋</span> Connect or reconnect account
+              </a>
+              <form action="{{ url_for('dashboard.disconnect_account', account_id=account.id) }}"
+                    method="post"
+                    data-confirm-message="Disconnect @{{ account.username }}? Your post history stays here. Cancel or remove queued posts first."
+                    onsubmit="return confirm(this.dataset.confirmMessage)">
+                <button class="popover-action disconnect-action" type="submit">
+                  <span aria-hidden="true">↗</span> Disconnect this account
+                </button>
+              </form>
+            </div>
+          </details>
+          <details class="header-menu notification-menu">
+            <summary class="notification-trigger" aria-label="{{ status_counts.failed }} failed post notifications">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {% if status_counts.failed %}
+              <span class="notification-badge">{{ status_counts.failed }}</span>
+              {% else %}
+              <span class="notification-dot" aria-hidden="true"></span>
+              {% endif %}
+            </summary>
+            <div class="header-popover notification-popover">
+              <p class="popover-heading">Your notifications</p>
+              {% if status_counts.failed %}
+              <a class="notification-item has-alert" href="{{ url_for('dashboard.index', status='failed', _anchor='posts') }}">
+                <span class="notification-item-icon" aria-hidden="true">!</span>
+                <span><strong>{{ status_counts.failed }} post{{ '' if status_counts.failed == 1 else 's' }} need attention</strong><small>Review publishing errors</small></span>
+                <span aria-hidden="true">→</span>
+              </a>
+              {% else %}
+              <p class="notification-empty"><span aria-hidden="true">✓</span> You’re all caught up.</p>
+              {% endif %}
+              {% if upcoming_posts %}
+              <a class="notification-item" href="{{ url_for('dashboard.index', status='pending', _anchor='posts') }}">
+                <span class="notification-item-icon is-upcoming" aria-hidden="true">◷</span>
+                <span><strong>Next post is queued</strong><small>{{ upcoming_posts[0].scheduled_date_label }} · {{ upcoming_posts[0].scheduled_time_label }}</small></span>
+                <span aria-hidden="true">→</span>
+              </a>
+              {% endif %}
+            </div>
+          </details>
+          <a class="btn header-create-cta" href="#create-post"><span aria-hidden="true">＋</span> Create post</a>
           {% else %}
           <a class="btn btn-light" href="{{ url_for('auth.login') }}">Connect account</a>
           {% endif %}
@@ -26,12 +118,7 @@
       </div>
     </header>
 
-    <main class="page-wrap">
-      <section class="page-title">
-        <h2>Content Dashboard</h2>
-        <p class="muted">Plan, publish, and monitor your Instagram content.</p>
-      </section>
-
+    <main class="page-wrap" id="dashboard">
       <div class="flash-stack">
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
@@ -41,269 +128,924 @@
       </div>
 
       {% if account %}
-      <section class="dashboard-grid">
-        <aside class="sidebar">
-          <section class="card account-card">
-            <div class="status-row">
-              <span class="status-dot"></span>
-              <span>Account connected</span>
+      <section class="welcome-row">
+        <div class="page-title">
+          <p class="eyebrow">YOUR CONTENT STUDIO</p>
+          <h2>Make room for your next big idea.</h2>
+          <p class="muted">Plan, polish, and publish Instagram content—all from one creative space.</p>
+        </div>
+      </section>
+
+      <section class="kpi-row" aria-label="Post overview">
+        <a class="kpi kpi-pending" href="{{ url_for('dashboard.index', status='pending') }}">
+          <span class="kpi-icon" aria-hidden="true">◷</span>
+          <span class="kpi-copy"><span class="label">Pending</span><strong class="value">{{ status_counts.pending }}</strong></span>
+          <span class="kpi-note">In your queue</span>
+        </a>
+        <a class="kpi kpi-published" href="{{ url_for('dashboard.index', status='published') }}">
+          <span class="kpi-icon" aria-hidden="true">↗</span>
+          <span class="kpi-copy"><span class="label">Published</span><strong class="value">{{ status_counts.published }}</strong></span>
+          <span class="kpi-note">Live on Instagram</span>
+        </a>
+        <a class="kpi kpi-failed" href="{{ url_for('dashboard.index', status='failed') }}">
+          <span class="kpi-icon" aria-hidden="true">!</span>
+          <span class="kpi-copy"><span class="label">Failed</span><strong class="value">{{ status_counts.failed }}</strong></span>
+          <span class="kpi-note">Need your attention</span>
+        </a>
+        <div class="kpi kpi-total">
+          <span class="kpi-icon" aria-hidden="true">▦</span>
+          <span class="kpi-copy"><span class="label">All posts</span><strong class="value">{{ total_posts }}</strong></span>
+          <span class="kpi-note">Across every status</span>
+        </div>
+      </section>
+
+      <section class="card insights-panel" id="insights" aria-labelledby="insights-title">
+        <div class="section-header insights-heading">
+          <div>
+            <p class="eyebrow">YOUR PUBLISHING PULSE</p>
+            <h2 id="insights-title">Publishing insights</h2>
+            <p class="small-text">A look at your publishing cadence, based on posts published through this app.</p>
+          </div>
+          <span class="insights-badge">No reach or engagement data</span>
+        </div>
+        <div class="insights-metrics">
+          <div class="insight-metric">
+            <span>Published in the last 30 days</span>
+            <strong>{{ analytics.published_last_30_days }}</strong>
+          </div>
+          <div class="insight-metric">
+            <span>Published all time</span>
+            <strong>{{ analytics.published_total }}</strong>
+          </div>
+          <div class="insight-metric insight-suggestion" id="best-time-suggestion" aria-live="polite">
+            <span>Best-time estimate</span>
+            <strong>Checking your history…</strong>
+          </div>
+        </div>
+        <div class="analytics-chart-wrap">
+          <div class="analytics-chart-heading">
+            <h3>Publishing activity</h3>
+            <span>Last 14 days · your browser’s local time</span>
+          </div>
+          <div class="analytics-chart" id="publishing-chart" role="img" aria-label="Published posts per day over the last 14 days"></div>
+        </div>
+        <script type="application/json" id="published-history">{{ analytics.published_history|tojson }}</script>
+      </section>
+
+      <section class="card calendar-card" id="calendar">
+        <div class="section-header calendar-heading">
+          <div>
+            <p class="eyebrow">PLAN AT A GLANCE</p>
+            <h2>Publishing calendar</h2>
+            <p class="small-text">Select a pending post to make changes. Times are shown in your browser’s local timezone.</p>
+          </div>
+          <div class="calendar-controls" aria-label="Calendar navigation">
+            <button class="btn btn-outline calendar-nav" id="calendar-prev" type="button" aria-label="Previous month">‹</button>
+            <button class="btn btn-outline calendar-today" id="calendar-today" type="button">Today</button>
+            <button class="btn btn-outline calendar-nav" id="calendar-next" type="button" aria-label="Next month">›</button>
+          </div>
+        </div>
+        <div class="calendar-month-label" id="calendar-month-label" aria-live="polite"></div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div class="calendar-grid" id="calendar-grid">
+          <p class="calendar-loading">Loading your calendar…</p>
+        </div>
+        <p class="calendar-legend"><span class="legend-dot legend-pending"></span> Pending <span class="legend-dot legend-published"></span> Published <span class="legend-dot legend-failed"></span> Failed</p>
+      </section>
+
+      <section class="workspace-grid">
+        <section class="card composer-card" id="create-post">
+          <div class="section-header composer-heading">
+            <div>
+              <p class="eyebrow">CREATE SOMETHING</p>
+              <h2>Schedule a post</h2>
+              <p class="small-text">A few details, then your content is ready to go.</p>
             </div>
-            <div class="connected-name">
-              <span class="profile">IG</span>
-              <div>
-                <div class="username">@{{ account.username }}</div>
-                <div class="small-text">IG user id {{ account.ig_user_id }}</div>
-              </div>
+            <span class="composer-badge">FEED · REELS · STORIES</span>
+          </div>
+
+          <section class="upload-strip" aria-labelledby="upload-heading">
+            <div class="upload-icon" aria-hidden="true">↑</div>
+            <div class="upload-copy">
+              <h3 id="upload-heading">Start with your media</h3>
+              <p>Upload an image or video, or paste a public media URL below.</p>
             </div>
-            <p class="small-text">
-              Token expires: {{ account.token_expires_at }}<br />
-              Auto-refreshed daily by the scheduler.
-            </p>
-          </section>
-
-          <section class="card">
-            <h2>Post overview</h2>
-            <div class="overview-stats">
-              <div><span>Pending</span><strong>{{ status_counts.pending }}</strong></div>
-              <div><span>Failed</span><strong>{{ status_counts.failed }}</strong></div>
-              <div><span>Published</span><strong>{{ status_counts.published }}</strong></div>
-            </div>
-          </section>
-
-          <section class="card">
-            <h2>Publishing notes</h2>
-            <p class="small-text">
-              Instagram fetches media from a public URL — it cannot reach localhost.
-              Use a tunnel such as <code>ngrok http 5000</code> for testing.
-            </p>
-          </section>
-        </aside>
-
-        <section class="content-main">
-          <section class="card hero-panel">
-            <div class="section-header">
-              <h2>1. Upload media</h2>
-              <span class="status status-published">Ready</span>
-            </div>
-            <div class="upload-drop-area">
-              <p class="small-text">
-                Upload JPEG, PNG, MP4 or MOV media to generate a public URL for publishing.
-              </p>
-              <form action="{{ url_for('dashboard.upload') }}" method="post" enctype="multipart/form-data">
-                <div class="form-layout">
-                  <input type="file" name="media_file" accept=".jpg,.jpeg,.png,.mp4,.mov" required />
-                  <button class="btn" type="submit">Upload media</button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          <section class="card schedule-card">
-            <div class="section-header">
-              <h2>2. Schedule a post</h2>
-              <span class="small-text">Feed + Stories</span>
-            </div>
-            <div class="form-layout">
-              <form action="{{ url_for('dashboard.schedule_post') }}" method="post">
-                <div class="form-layout">
-                  <div>
-                    <label for="media_url">Media URL (public)</label>
-                    <input type="url" id="media_url" name="media_url" placeholder="https://..." value="{{ request.args.get('prefill_url', '') }}" required />
-                  </div>
-
-                  <div>
-                    <label for="media_type">Media type</label>
-                    <select name="media_type" id="media_type" onchange="onTypeChange(this.value)">
-                      <option value="IMAGE">Feed — Image (JPEG)</option>
-                      <option value="VIDEO">Feed — Video</option>
-                      <option value="REELS">Reel</option>
-                      <option value="STORIES_IMAGE">Story — Image (JPEG, 9:16)</option>
-                      <option value="STORIES_VIDEO">Story — Video (MP4, 9:16, ≤60s)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label for="recurrence_type">Posting pattern</label>
-                    <select name="recurrence_type" id="recurrence_type">
-                      <option value="once">One time only</option>
-                      <option value="daily_30">Post every day for 30 days</option>
-                      <option value="daily_forever">Post every day indefinitely</option>
-                      <option value="weekend_forever">Post every weekend (Friday-Sunday)</option>
-                    </select>
-                    <div class="small-text">Choose a repeating cadence for this same media.</div>
-                  </div>
-
-                  <div id="caption_row">
-                    <label for="caption">
-                      Caption <span class="subtle">(not supported for Stories — ignored)</span>
-                    </label>
-                    <textarea id="caption" name="caption" maxlength="2200" placeholder="Up to 2,200 characters for feed posts"></textarea>
-                  </div>
-
-                  <script>
-                    function onTypeChange(val) {
-                      var isStory = val.startsWith("STORIES");
-                      document.getElementById("caption_row").style.opacity = isStory ? "0.4" : "1";
-                    }
-                  </script>
-
-                  <div>
-                    <label for="scheduled_time">Scheduled time</label>
-                    <input type="datetime-local" id="scheduled_time" name="scheduled_time" />
-                    <div class="small-text">Leave blank to publish at the next scheduler tick.</div>
-                  </div>
-
-                  <button class="btn" type="submit">Schedule Post</button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          <section class="card content-panel">
-            <div class="section-header">
-              <div>
-                <h2>Your posts</h2>
-                <p class="small-text posts-summary">
-                  Showing {{ matching_posts }} of {{ total_posts }} post(s)
-                </p>
-              </div>
-              {% if status_counts.failed and not auto_delete_failed %}
-              <form action="{{ url_for('dashboard.delete_all_failed') }}" method="post"
-                    onsubmit="return confirm('Delete all failed posts? This cannot be undone.');">
-                <button class="btn btn-danger" type="submit">Delete all failed</button>
-              </form>
-              {% endif %}
-            </div>
-
-            <nav class="post-filters" aria-label="Filter posts by status">
-              {% for filter_value, filter_label, filter_count in [
-                ('all', 'All', total_posts),
-                ('pending', 'Pending', status_counts.pending),
-                ('failed', 'Failed', status_counts.failed),
-                ('processing', 'Processing', status_counts.processing),
-                ('published', 'Published', status_counts.published),
-                ('canceled', 'Canceled', status_counts.canceled)
-              ] %}
-              <a class="filter-chip{% if status_filter == filter_value %} is-active{% endif %}"
-                 href="{{ url_for('dashboard.index', status=filter_value) }}"
-                 {% if status_filter == filter_value %}aria-current="page"{% endif %}>
-                {{ filter_label }} <span>{{ filter_count }}</span>
-              </a>
-              {% endfor %}
-            </nav>
-
-            <form class="cleanup-setting" action="{{ url_for('dashboard.update_failed_post_cleanup') }}" method="post">
-              <input type="hidden" name="status" value="{{ status_filter }}" />
-              <label class="toggle-label" for="auto_delete_failed">
-                <input type="checkbox" id="auto_delete_failed" name="auto_delete_failed"
-                       {% if auto_delete_failed %}checked{% endif %} />
-                <span class="toggle-track" aria-hidden="true"></span>
-                <span>
-                  <strong>Auto-delete failed posts</strong>
-                  <small>
-                    {% if auto_delete_failed %}
-                    Failed posts are removed immediately. Turn this off to inspect and manually delete them.
-                    {% else %}
-                    Failed posts are kept so you can review errors and delete them when ready.
-                    {% endif %}
-                  </small>
-                </span>
-              </label>
-              <button class="btn btn-outline" type="submit">Save setting</button>
+            <form class="upload-form" action="{{ url_for('dashboard.upload') }}" method="post" enctype="multipart/form-data">
+              <label class="file-picker" for="media_file">Choose file</label>
+              <input id="media_file" class="visually-hidden" type="file" name="media_file" accept=".jpg,.jpeg,.png,.mp4,.mov" required />
+              <button class="btn btn-outline" type="submit">Upload media</button>
             </form>
+          </section>
 
-            <div class="post-table-wrap">
-              <table class="table-posts">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Caption</th>
-                    <th>Type</th>
-                    <th>Scheduled</th>
-                    <th>Status</th>
-                    <th>Result</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for p in posts %}
-                  <tr>
-                    <td>#{{ p.id }}</td>
-                    <td>{{ (p.caption or '')[:40] }}{% if p.caption and p.caption|length > 40 %}…{% endif %}</td>
-                    <td>{{ p.media_type }}</td>
-                    <td>{{ p.scheduled_time }}</td>
-                    <td>
-                      <span class="status status-{{ p.status }}">{{ p.status }}</span>
-                    </td>
-                    <td>
-                      {% if p.permalink %}<a class="subtle-link" href="{{ p.permalink }}" target="_blank">view post</a>{% endif %}
-                      {% if p.error_message %}<span class="small-text" title="{{ p.error_message }}">⚠ error</span>{% endif %}
-                    </td>
-                    <td>
-                      {% if p.status == 'pending' %}
-                      <div class="table-actions">
-                        <form class="inline" action="{{ url_for('dashboard.publish_now', post_id=p.id) }}" method="post">
-                          <button class="btn btn-secondary" type="submit">Publish now</button>
-                        </form>
-                        <form class="inline" action="{{ url_for('dashboard.cancel', post_id=p.id) }}" method="post">
-                          <button class="btn btn-danger" type="submit">Cancel</button>
-                        </form>
-                      </div>
-                      {% elif p.status == 'failed' %}
-                      <form class="inline" action="{{ url_for('dashboard.delete_failed', post_id=p.id) }}"
-                            method="post" onsubmit="return confirm('Delete failed post #{{ p.id }}? This cannot be undone.');">
-                        <button class="btn btn-danger" type="submit">Delete</button>
-                      </form>
-                      {% endif %}
-                    </td>
-                  </tr>
-                  {% else %}
-                  <tr>
-                    <td colspan="7" class="muted empty-posts">
-                      {% if status_filter == 'failed' and auto_delete_failed %}
-                      Failed posts are automatically removed. Turn off auto-delete to keep future failures for review.
-                      {% elif status_filter == 'failed' %}
-                      No failed posts. Great job!
-                      {% elif status_filter == 'pending' %}
-                      No pending posts. Schedule something to get started.
-                      {% elif total_posts == 0 %}
-                      No posts yet. Upload media and schedule your first post above.
-                      {% else %}
-                      No posts match this filter.
-                      {% endif %}
-                    </td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
+          <form class="composer-form" action="{{ url_for('dashboard.schedule_post') }}" method="post">
+            {% if composer_source == 'draft' %}
+            <input type="hidden" name="loaded_draft_id" value="{{ composer_values.id }}" />
+            {% endif %}
+            {% if composer_values %}
+            <p class="composer-loaded-note">
+              {% if composer_source == 'draft' %}
+              Editing a saved draft in the composer.
+              {% else %}
+              Caption template loaded. Add media and timing, or save it as a draft.
+              {% endif %}
+            </p>
+            {% endif %}
+            <div class="composer-step">
+              <span class="step-number">01</span>
+              <div class="step-content">
+                <h3>Choose your media</h3>
+                <div class="field-grid media-fields">
+                  <div>
+                    <label for="media_url">Public media URL</label>
+                    <input type="url" id="media_url" name="media_url" placeholder="https://your-site.com/image.jpg" value="{{ composer_values.get('media_url', request.args.get('prefill_url', '')) }}" required />
+                  </div>
+                  <div>
+                    <label for="media_type">Post format</label>
+                    <select name="media_type" id="media_type">
+                      <option value="IMAGE"{% if composer_values.get('media_type', 'IMAGE') == 'IMAGE' %} selected{% endif %}>Feed image · JPEG</option>
+                      <option value="VIDEO"{% if composer_values.get('media_type') == 'VIDEO' %} selected{% endif %}>Feed video</option>
+                      <option value="REELS"{% if composer_values.get('media_type') == 'REELS' %} selected{% endif %}>Reel</option>
+                      <option value="STORIES_IMAGE"{% if composer_values.get('media_type') == 'STORIES_IMAGE' %} selected{% endif %}>Story image · 9:16</option>
+                      <option value="STORIES_VIDEO"{% if composer_values.get('media_type') == 'STORIES_VIDEO' %} selected{% endif %}>Story video · 9:16</option>
+                    </select>
+                  </div>
+                </div>
+                <p class="field-hint">Instagram must be able to access this URL publicly. Localhost links will not work.</p>
+              </div>
             </div>
-            {% if total_pages > 1 %}
-            <nav class="pagination" aria-label="Posts pagination">
-              {% if page > 1 %}
-              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page - 1, per_page=per_page, status=status_filter) }}">Previous</a>
-              {% else %}
-              <span class="btn btn-outline is-disabled">Previous</span>
-              {% endif %}
-              <span class="pagination-label">Page {{ page }} of {{ total_pages }}</span>
-              {% if page < total_pages %}
-              <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page + 1, per_page=per_page, status=status_filter) }}">Next</a>
-              {% else %}
-              <span class="btn btn-outline is-disabled">Next</span>
-              {% endif %}
-            </nav>
+
+            <div class="composer-step">
+              <span class="step-number">02</span>
+              <div class="step-content">
+                <h3>Add the details</h3>
+                <section class="caption-assistant" aria-labelledby="caption-assistant-title">
+                  <div class="caption-assistant-heading">
+                    <div>
+                      <h4 id="caption-assistant-title">AI caption assistant</h4>
+                      <p>Draft or polish a caption with OpenAI. Review it before scheduling.</p>
+                    </div>
+                    <span aria-hidden="true">✦</span>
+                  </div>
+                  <div class="caption-assistant-controls">
+                    <div>
+                      <label for="caption-brief">Post idea or direction</label>
+                      <input id="caption-brief" type="text" maxlength="500" placeholder="e.g. A first look at our summer collection" />
+                    </div>
+                    <div>
+                      <label for="caption-tone">Tone</label>
+                      <select id="caption-tone">
+                        <option value="warm">Warm</option>
+                        <option value="playful">Playful</option>
+                        <option value="professional">Professional</option>
+                        <option value="bold">Bold</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="caption-assistant-actions">
+                    <button class="btn btn-outline btn-small" id="caption-generate" type="button"{% if not caption_ai_configured %} disabled{% endif %}>Draft caption</button>
+                    <button class="btn btn-outline btn-small" id="caption-improve" type="button"{% if not caption_ai_configured %} disabled{% endif %}>Improve current caption</button>
+                    <span class="caption-assistant-status" id="caption-assistant-status" role="status" aria-live="polite">
+                      {% if caption_ai_configured %}
+                      Your brief is sent to OpenAI to generate a caption.
+                      {% else %}
+                      Add OPENAI_API_KEY to the server environment to enable this assistant.
+                      {% endif %}
+                    </span>
+                  </div>
+                </section>
+                <label for="caption">Caption <span class="subtle">(not supported for Stories)</span></label>
+                <textarea id="caption" name="caption" maxlength="2200" placeholder="Write a caption that feels like you…">{{ composer_values.get('caption', '') }}</textarea>
+                <div class="caption-meta"><span>Up to 2,200 characters</span><span id="caption-count">0 / 2,200</span></div>
+                <div class="template-save-row">
+                  <label for="template-name">Save caption as a reusable template</label>
+                  <div class="template-save-controls">
+                    <input id="template-name" name="template_name" type="text" maxlength="60" placeholder="e.g. New product launch" />
+                    <button class="btn btn-outline btn-small" type="submit"
+                            formaction="{{ url_for('dashboard.save_caption_template') }}"
+                            formnovalidate>Save template</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-step">
+              <span class="step-number">03</span>
+              <div class="step-content">
+                <h3>Pick your timing</h3>
+                <div class="field-grid">
+                  <div>
+                    <label for="scheduled_time">Schedule date &amp; time</label>
+                    <input type="datetime-local" id="scheduled_time" name="scheduled_time" value="{{ composer_values.get('scheduled_time', '') }}" />
+                    <p class="field-hint">Leave blank to publish on the next scheduler run.</p>
+                  </div>
+                  <div>
+                    <label for="recurrence_type">Repeat</label>
+                    <select name="recurrence_type" id="recurrence_type">
+                      <option value="once"{% if composer_values.get('recurrence_type', 'once') == 'once' %} selected{% endif %}>Just once</option>
+                      <option value="daily_30"{% if composer_values.get('recurrence_type') == 'daily_30' %} selected{% endif %}>Daily for 30 days</option>
+                      <option value="daily_forever"{% if composer_values.get('recurrence_type') == 'daily_forever' %} selected{% endif %}>Every day</option>
+                      <option value="weekend_forever"{% if composer_values.get('recurrence_type') == 'weekend_forever' %} selected{% endif %}>Every weekend · Friday–Sunday</option>
+                    </select>
+                    <p class="field-hint">Repeating posts reuse the same media and caption.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-footer">
+              <p class="small-text">You can manage or cancel pending posts at any time.</p>
+              <div class="composer-actions">
+                <button class="btn btn-outline" type="submit"
+                        formaction="{{ url_for('dashboard.save_draft') }}"
+                        formnovalidate>Save draft</button>
+                <button class="btn composer-submit" type="submit">Schedule post <span aria-hidden="true">→</span></button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <aside class="right-rail">
+          <section class="card account-card">
+            <div class="account-card-top">
+              <div class="account-avatar" aria-hidden="true">◎</div>
+              <span class="connection-state"><span class="status-dot"></span> Connected</span>
+            </div>
+            <div class="username">@{{ account.username }}</div>
+            <p class="small-text">Instagram professional account</p>
+            <div class="account-footer">
+              <span>Token refresh</span><strong>Automatic</strong>
+            </div>
+          </section>
+
+          <section class="card timeline-card">
+            <div class="section-header">
+              <div>
+                <p class="eyebrow">ON THE HORIZON</p>
+                <h2>Coming up</h2>
+              </div>
+              <a class="subtle-link" href="{{ url_for('dashboard.index', status='pending') }}">View queue <span aria-hidden="true">→</span></a>
+            </div>
+            {% if upcoming_posts %}
+            <ol class="timeline-list">
+              {% for p in upcoming_posts %}
+              <li class="timeline-item">
+                <span class="timeline-marker" aria-hidden="true"></span>
+                <div>
+                  <time class="timeline-date" datetime="{{ p.scheduled_time }}">{{ p.scheduled_date_label }} · {{ p.scheduled_time_label }}</time>
+                  <p>{{ (p.caption or 'No caption added')[:70] }}{% if p.caption and p.caption|length > 70 %}…{% endif %}</p>
+                  <span class="timeline-type">{{ p.media_type|replace('_', ' ')|title }}</span>
+                </div>
+              </li>
+              {% endfor %}
+            </ol>
+            {% else %}
+            <div class="timeline-empty">
+              <span aria-hidden="true">✦</span>
+              <p>Your next post starts here.</p>
+              <a href="#create-post">Schedule your first post</a>
+            </div>
             {% endif %}
           </section>
-        </section>
+
+          <section class="card saved-content-card" id="saved-content">
+            <div class="section-header">
+              <div>
+                <p class="eyebrow">YOUR SHORTCUTS</p>
+                <h2>Saved content</h2>
+              </div>
+            </div>
+            <div class="saved-content-group">
+              <h3>Drafts <span>{{ drafts|length }}</span></h3>
+              {% if drafts %}
+              <ul class="saved-content-list">
+                {% for draft in drafts %}
+                <li class="saved-content-item">
+                  <div class="saved-content-copy">
+                    <strong>{{ draft.caption[:48] if draft.caption else 'Untitled draft' }}{% if draft.caption|length > 48 %}…{% endif %}</strong>
+                    <small>{{ draft.media_type|replace('_', ' ')|title }}{% if draft.media_url %} · Media added{% else %} · Media needed{% endif %}</small>
+                  </div>
+                  <div class="saved-content-actions">
+                    <form action="{{ url_for('dashboard.load_draft', draft_id=draft.id) }}" method="post">
+                      <button class="saved-content-button" type="submit">Open</button>
+                    </form>
+                    <form action="{{ url_for('dashboard.delete_draft', draft_id=draft.id) }}" method="post">
+                      <button class="saved-content-button is-delete" type="submit" aria-label="Delete draft">×</button>
+                    </form>
+                  </div>
+                </li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              <p class="saved-content-empty">Save your work in progress here.</p>
+              {% endif %}
+            </div>
+            <div class="saved-content-group">
+              <h3>Caption templates <span>{{ caption_templates|length }}</span></h3>
+              {% if caption_templates %}
+              <ul class="saved-content-list">
+                {% for item in caption_templates %}
+                <li class="saved-content-item">
+                  <div class="saved-content-copy">
+                    <strong>{{ item.name }}</strong>
+                    <small>{{ item.caption[:52] }}{% if item.caption|length > 52 %}…{% endif %}</small>
+                  </div>
+                  <div class="saved-content-actions">
+                    <form action="{{ url_for('dashboard.use_caption_template', template_id=item.id) }}" method="post">
+                      <button class="saved-content-button" type="submit">Use</button>
+                    </form>
+                    <form action="{{ url_for('dashboard.delete_caption_template', template_id=item.id) }}" method="post">
+                      <button class="saved-content-button is-delete" type="submit" aria-label="Delete {{ item.name }}">×</button>
+                    </form>
+                  </div>
+                </li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              <p class="saved-content-empty">Save a caption to reuse your best ideas.</p>
+              {% endif %}
+            </div>
+          </section>
+
+          <section class="publishing-tip">
+            <span class="tip-icon" aria-hidden="true">✦</span>
+            <div><strong>Quick tip</strong><p>Use a public HTTPS media link so Instagram can fetch your content when it’s time to publish.</p></div>
+          </section>
+        </aside>
       </section>
+
+      <section class="card content-panel" id="posts">
+        <div class="section-header posts-heading">
+          <div>
+            <p class="eyebrow">YOUR LIBRARY</p>
+            <h2>Posts</h2>
+            <p class="small-text posts-summary">Showing {{ matching_posts }} of {{ total_posts }} post(s)</p>
+          </div>
+          {% if status_counts.failed and not auto_delete_failed %}
+          <form action="{{ url_for('dashboard.delete_all_failed') }}" method="post"
+                onsubmit="return confirm('Delete all failed posts? This cannot be undone.');">
+            <button class="btn btn-danger btn-small" type="submit">Delete all failed</button>
+          </form>
+          {% endif %}
+        </div>
+
+        <nav class="post-filters" aria-label="Filter posts by status">
+          {% for filter_value, filter_label, filter_count in [
+            ('all', 'All', total_posts),
+            ('pending', 'Pending', status_counts.pending),
+            ('failed', 'Failed', status_counts.failed),
+            ('processing', 'Processing', status_counts.processing),
+            ('published', 'Published', status_counts.published),
+            ('canceled', 'Canceled', status_counts.canceled)
+          ] %}
+          <a class="filter-chip{% if status_filter == filter_value %} is-active{% endif %}"
+             href="{{ url_for('dashboard.index', status=filter_value) }}"
+             {% if status_filter == filter_value %}aria-current="page"{% endif %}>
+            {{ filter_label }} <span>{{ filter_count }}</span>
+          </a>
+          {% endfor %}
+        </nav>
+
+        <form class="cleanup-setting" action="{{ url_for('dashboard.update_failed_post_cleanup') }}" method="post">
+          <input type="hidden" name="status" value="{{ status_filter }}" />
+          <label class="toggle-label" for="auto_delete_failed">
+            <input type="checkbox" id="auto_delete_failed" name="auto_delete_failed"
+                   {% if auto_delete_failed %}checked{% endif %} />
+            <span class="toggle-track" aria-hidden="true"></span>
+            <span>
+              <strong>Auto-delete failed posts</strong>
+              <small>
+                {% if auto_delete_failed %}
+                Failed posts are removed immediately. Turn this off to inspect and manually delete them.
+                {% else %}
+                Failed posts are kept so you can review errors and delete them when ready.
+                {% endif %}
+              </small>
+            </span>
+          </label>
+          <button class="btn btn-outline btn-small" type="submit">Save setting</button>
+        </form>
+
+        {% if posts %}
+        <div class="list-toolbar">
+          <label class="bulk-select-label" for="select-all-posts">
+            <input type="checkbox" id="select-all-posts" />
+            Select eligible posts on this page
+          </label>
+          <div class="bulk-actions" id="bulk-actions" hidden>
+            <span id="selected-post-count" class="small-text" aria-live="polite">0 selected</span>
+            <form id="bulk-delete-form" action="{{ url_for('dashboard.delete_selected_posts') }}" method="post">
+              <input type="hidden" name="status" value="{{ status_filter }}" />
+              <button class="btn btn-danger btn-small" id="bulk-delete-button" type="submit" disabled>Delete selected</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="post-list">
+          {% for p in posts %}
+          <article class="post-card">
+            {% if p.media_type in ('IMAGE', 'STORIES_IMAGE') %}
+            <div class="post-thumbnail">
+              <img src="{{ p.media_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"
+                   onerror="this.hidden=true; this.nextElementSibling.hidden=false;" />
+              <span class="thumbnail-fallback" hidden aria-hidden="true">◎</span>
+            </div>
+            {% else %}
+            <div class="post-thumbnail video-thumbnail" aria-label="Video post preview">
+              <span aria-hidden="true">▶</span>
+            </div>
+            {% endif %}
+
+            <div class="post-card-body">
+              <div class="post-card-topline">
+                {% if p.status in ('pending', 'failed') %}
+                <input class="post-select" type="checkbox" name="post_ids" value="{{ p.id }}"
+                       form="bulk-delete-form" aria-label="Select post #{{ p.id }}" />
+                {% endif %}
+                <span class="post-id">POST #{{ p.id }}</span>
+                <span class="status status-{{ p.status }}">{{ p.status|title }}</span>
+              </div>
+              <p class="post-caption">{{ p.caption or 'No caption added' }}</p>
+              <div class="post-metadata">
+                <span>{{ p.media_type|replace('_', ' ')|title }}</span>
+                <span aria-hidden="true">·</span>
+                <time datetime="{{ p.scheduled_time }}">{{ p.scheduled_date_label }} at {{ p.scheduled_time_label }}</time>
+              </div>
+              {% if p.error_message %}
+              <p class="post-error"><strong>Publishing issue:</strong> {{ p.error_message }}</p>
+              {% endif %}
+              {% if p.permalink %}
+              <a class="post-result-link" href="{{ p.permalink }}" target="_blank" rel="noopener noreferrer">View on Instagram <span aria-hidden="true">↗</span></a>
+              {% endif %}
+            </div>
+
+            <div class="post-card-actions">
+              {% if p.status == 'pending' %}
+              <button class="btn btn-outline btn-small" type="button" data-edit-post
+                      data-post-id="{{ p.id }}" data-caption="{{ p.caption or '' }}"
+                      data-media-url="{{ p.media_url }}" data-media-type="{{ p.media_type }}"
+                      data-scheduled-time="{{ p.scheduled_local_value }}"
+                      data-recurrence-type="{{ p.recurrence_type }}"
+                      data-edit-url="{{ url_for('dashboard.edit_post', post_id=p.id) }}">
+                Edit / reschedule
+              </button>
+              <form action="{{ url_for('dashboard.publish_now', post_id=p.id) }}" method="post">
+                <button class="btn btn-secondary btn-small" type="submit">Publish now</button>
+              </form>
+              <form action="{{ url_for('dashboard.cancel', post_id=p.id) }}" method="post">
+                <button class="btn btn-outline btn-small" type="submit">Cancel</button>
+              </form>
+              {% elif p.status == 'failed' %}
+              <form action="{{ url_for('dashboard.delete_failed', post_id=p.id) }}" method="post"
+                    onsubmit="return confirm('Delete failed post #{{ p.id }}? This cannot be undone.');">
+                <button class="btn btn-danger btn-small" type="submit">Delete</button>
+              </form>
+              {% endif %}
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <div class="empty-state-icon" aria-hidden="true">▧</div>
+          <h3>
+            {% if status_filter == 'failed' and auto_delete_failed %}
+            Failures are cleaned up automatically
+            {% elif status_filter == 'failed' %}
+            No failed posts
+            {% elif status_filter == 'pending' %}
+            Your queue is clear
+            {% elif total_posts == 0 %}
+            Your content library is waiting
+            {% else %}
+            Nothing in this filter
+            {% endif %}
+          </h3>
+          <p>
+            {% if status_filter == 'failed' and auto_delete_failed %}
+            Turn off auto-delete if you want to keep future failures for review.
+            {% elif status_filter == 'failed' %}
+            Great work — nothing needs your attention right now.
+            {% elif status_filter == 'pending' or total_posts == 0 %}
+            Start with a post above and it will show up here.
+            {% else %}
+            Try a different status filter to find your posts.
+            {% endif %}
+          </p>
+          {% if total_posts == 0 %}<a class="btn btn-small" href="#create-post">Create your first post</a>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if total_pages > 1 %}
+        <nav class="pagination" aria-label="Posts pagination">
+          {% if page > 1 %}
+          <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page - 1, per_page=per_page, status=status_filter) }}">Previous</a>
+          {% else %}
+          <span class="btn btn-outline is-disabled">Previous</span>
+          {% endif %}
+          <span class="pagination-label">Page {{ page }} of {{ total_pages }}</span>
+          {% if page < total_pages %}
+          <a class="btn btn-outline" href="{{ url_for('dashboard.index', page=page + 1, per_page=per_page, status=status_filter) }}">Next</a>
+          {% else %}
+          <span class="btn btn-outline is-disabled">Next</span>
+          {% endif %}
+        </nav>
+        {% endif %}
+      </section>
+
+      <dialog class="edit-dialog" id="edit-post-dialog" aria-labelledby="edit-dialog-title">
+        <form class="edit-form" id="edit-post-form" method="post">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">UPDATE YOUR QUEUE</p>
+              <h2 id="edit-dialog-title">Edit / reschedule post</h2>
+            </div>
+            <button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button>
+          </div>
+          <p class="edit-series-note" id="edit-series-note" hidden></p>
+          <div>
+            <label for="edit-media-url">Public media URL</label>
+            <input id="edit-media-url" name="media_url" type="url" required />
+          </div>
+          <div>
+            <label for="edit-media-type">Post format</label>
+            <select id="edit-media-type" name="media_type" required>
+              <option value="IMAGE">Feed image · JPEG</option>
+              <option value="VIDEO">Feed video</option>
+              <option value="REELS">Reel</option>
+              <option value="STORIES_IMAGE">Story image · 9:16</option>
+              <option value="STORIES_VIDEO">Story video · 9:16</option>
+            </select>
+          </div>
+          <div>
+            <label for="edit-caption">Caption</label>
+            <textarea id="edit-caption" name="caption" maxlength="2200"></textarea>
+          </div>
+          <div>
+            <label for="edit-scheduled-time">Schedule date &amp; time</label>
+            <input id="edit-scheduled-time" name="scheduled_time" type="datetime-local" required />
+          </div>
+          <div class="edit-dialog-actions">
+            <button class="btn btn-outline" type="button" data-close-dialog>Keep as is</button>
+            <button class="btn" type="submit">Save changes</button>
+          </div>
+        </form>
+      </dialog>
       {% else %}
-      <section class="card">
-        <strong>No Instagram account connected.</strong>
-        <p class="muted">
-          You'll need a Meta Developer app with the Instagram product set up (see
-          README.md).
-        </p>
+      <section class="connect-empty card">
+        <div class="empty-state-icon" aria-hidden="true">◎</div>
+        <h2>Connect Instagram to get started</h2>
+        <p class="muted">Link your professional account to schedule and publish content from one place.</p>
         <a class="btn" href="{{ url_for('auth.login') }}">Connect Instagram Account</a>
       </section>
       {% endif %}
     </main>
+    <script>
+      (() => {
+        document.querySelectorAll(".header-menu").forEach((menu) => {
+          menu.addEventListener("toggle", () => {
+            if (menu.open) {
+              document.querySelectorAll(".header-menu[open]").forEach((otherMenu) => {
+                if (otherMenu !== menu) otherMenu.open = false;
+              });
+            }
+          });
+        });
+
+        const selectAll = document.getElementById("select-all-posts");
+        const selections = Array.from(document.querySelectorAll(".post-select"));
+        const form = document.getElementById("bulk-delete-form");
+        const button = document.getElementById("bulk-delete-button");
+        const count = document.getElementById("selected-post-count");
+        const bulkActions = document.getElementById("bulk-actions");
+
+        if (!selectAll || !form || !button || !count || !bulkActions) return;
+
+        const updateSelection = () => {
+          const selectedCount = selections.filter((checkbox) => checkbox.checked).length;
+          button.disabled = selectedCount === 0;
+          bulkActions.hidden = selectedCount === 0;
+          count.textContent = `${selectedCount} selected`;
+          selectAll.checked = selections.length > 0 && selectedCount === selections.length;
+          selectAll.indeterminate = selectedCount > 0 && selectedCount < selections.length;
+          selectAll.disabled = selections.length === 0;
+        };
+
+        selectAll.addEventListener("change", () => {
+          selections.forEach((checkbox) => {
+            checkbox.checked = selectAll.checked;
+          });
+          updateSelection();
+        });
+        selections.forEach((checkbox) => checkbox.addEventListener("change", updateSelection));
+        form.addEventListener("submit", (event) => {
+          const selectedCount = selections.filter((checkbox) => checkbox.checked).length;
+          if (selectedCount === 0 || !window.confirm(`Permanently delete ${selectedCount} selected pending/failed post(s)?`)) {
+            event.preventDefault();
+          }
+        });
+        updateSelection();
+      })();
+
+      const caption = document.getElementById("caption");
+      const captionCount = document.getElementById("caption-count");
+      const mediaType = document.getElementById("media_type");
+      const captionAssistantStatus = document.getElementById("caption-assistant-status");
+      const captionAssistantButtons = [
+        document.getElementById("caption-generate"),
+        document.getElementById("caption-improve")
+      ].filter(Boolean);
+
+      const updateCaptionAssistantAvailability = () => {
+        const isStory = mediaType && mediaType.value.startsWith("STORIES");
+        captionAssistantButtons.forEach((button) => {
+          button.disabled = button.dataset.busy === "true" || isStory
+            || button.dataset.configured !== "true";
+        });
+        if (isStory && captionAssistantStatus) {
+          captionAssistantStatus.textContent = "Stories do not support captions through this publisher.";
+        } else if (captionAssistantStatus && captionAssistantStatus.dataset.configured !== "true") {
+          captionAssistantStatus.textContent = "Add OPENAI_API_KEY to the server environment to enable this assistant.";
+        } else if (captionAssistantStatus) {
+          captionAssistantStatus.textContent = "Your brief is sent to OpenAI to generate a caption.";
+        }
+      };
+
+      captionAssistantButtons.forEach((button) => {
+        button.dataset.configured = {{ caption_ai_configured|tojson }};
+        if (captionAssistantStatus) {
+          captionAssistantStatus.dataset.configured = {{ caption_ai_configured|tojson }};
+        }
+        button.addEventListener("click", async () => {
+          const action = button.id === "caption-improve" ? "improve" : "generate";
+          button.dataset.busy = "true";
+          captionAssistantButtons.forEach((item) => { item.disabled = true; });
+          if (captionAssistantStatus) captionAssistantStatus.textContent = "Writing a caption…";
+          try {
+            const response = await fetch({{ url_for("dashboard.caption_assist")|tojson }}, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action,
+                tone: document.getElementById("caption-tone").value,
+                media_type: mediaType ? mediaType.value : "IMAGE",
+                brief: document.getElementById("caption-brief").value,
+                caption: caption ? caption.value : ""
+              })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Caption generation failed.");
+            if (caption) {
+              caption.value = result.caption;
+              caption.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            if (captionAssistantStatus) captionAssistantStatus.textContent = "Caption added to the editor. Review it before scheduling.";
+          } catch (error) {
+            if (captionAssistantStatus) captionAssistantStatus.textContent = error.message || "Could not generate a caption. Please try again.";
+          } finally {
+            button.dataset.busy = "false";
+            updateCaptionAssistantAvailability();
+          }
+        });
+      });
+
+      if (caption && captionCount) {
+        const updateCaptionCount = () => {
+          captionCount.textContent = `${caption.value.length.toLocaleString()} / 2,200`;
+        };
+        caption.addEventListener("input", updateCaptionCount);
+        updateCaptionCount();
+      }
+      if (mediaType && caption) {
+        const updateCaptionAvailability = () => {
+          const isStory = mediaType.value.startsWith("STORIES");
+          caption.disabled = isStory;
+          caption.closest(".step-content").classList.toggle("caption-disabled", isStory);
+          updateCaptionAssistantAvailability();
+        };
+        mediaType.addEventListener("change", updateCaptionAvailability);
+        updateCaptionAvailability();
+      }
+
+      (() => {
+        const historyElement = document.getElementById("published-history");
+        const chart = document.getElementById("publishing-chart");
+        const suggestion = document.getElementById("best-time-suggestion");
+        if (!historyElement || !chart || !suggestion) return;
+
+        const history = JSON.parse(historyElement.textContent || "[]")
+          .map((timestamp) => new Date(timestamp))
+          .filter((date) => !Number.isNaN(date.getTime()));
+        const dayFormatter = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+        const hourFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric" });
+        const today = new Date();
+        const dailyCounts = new Map();
+        const slotCounts = new Map();
+
+        history.forEach((date) => {
+          const dayKey = date.toDateString();
+          dailyCounts.set(dayKey, (dailyCounts.get(dayKey) || 0) + 1);
+          const slotKey = `${date.getDay()}-${date.getHours()}`;
+          slotCounts.set(slotKey, {
+            day: date.getDay(),
+            hour: date.getHours(),
+            count: (slotCounts.get(slotKey)?.count || 0) + 1
+          });
+        });
+
+        const days = [];
+        for (let offset = 13; offset >= 0; offset -= 1) {
+          const date = new Date(today);
+          date.setDate(today.getDate() - offset);
+          days.push({ date, count: dailyCounts.get(date.toDateString()) || 0 });
+        }
+        const maxCount = Math.max(1, ...days.map((day) => day.count));
+        days.forEach(({ date, count }) => {
+          const column = document.createElement("div");
+          column.className = "analytics-day";
+          column.title = `${dayFormatter.format(date)} ${date.getDate()}: ${count} published`;
+          const track = document.createElement("div");
+          track.className = "analytics-bar-track";
+          const bar = document.createElement("span");
+          bar.className = "analytics-bar";
+          bar.style.height = `${count ? Math.max(8, (count / maxCount) * 100) : 0}%`;
+          track.append(bar);
+          const label = document.createElement("span");
+          label.className = "analytics-day-label";
+          label.textContent = dayFormatter.format(date);
+          const number = document.createElement("span");
+          number.className = "analytics-day-count";
+          number.textContent = String(count);
+          column.append(number, track, label);
+          chart.append(column);
+        });
+
+        const rankedSlots = [...slotCounts.values()].sort((first, second) =>
+          second.count - first.count || first.day - second.day || first.hour - second.hour
+        );
+        const estimate = rankedSlots[0];
+        const suggestionText = estimate && history.length >= 3
+          ? `Try ${new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(new Date(2024, 0, 7 + estimate.day))} around ${hourFormatter.format(new Date(2024, 0, 1, estimate.hour))} — your most common recent publish slot (${estimate.count} posts).`
+          : "Publish at least 3 posts before we suggest a time from your history.";
+        suggestion.querySelector("strong").textContent = suggestionText;
+      })();
+
+      (() => {
+        const calendarGrid = document.getElementById("calendar-grid");
+        const monthLabel = document.getElementById("calendar-month-label");
+        const dialog = document.getElementById("edit-post-dialog");
+        const editForm = document.getElementById("edit-post-form");
+        if (!calendarGrid || !monthLabel || !dialog || !editForm) return;
+
+        const calendarUrl = {{ url_for("dashboard.calendar_posts")|tojson }};
+        const today = new Date();
+        let visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+        const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+        const timeFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+        let renderVersion = 0;
+
+        const localDateTimeValue = (date) => {
+          const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+          return local.toISOString().slice(0, 16);
+        };
+
+        const makeElement = (tag, className, text) => {
+          const element = document.createElement(tag);
+          if (className) element.className = className;
+          if (text !== undefined) element.textContent = text;
+          return element;
+        };
+
+        const openEditor = (post) => {
+          document.getElementById("edit-media-url").value = post.media_url;
+          document.getElementById("edit-media-type").value = post.media_type;
+          document.getElementById("edit-caption").value = post.caption || "";
+          document.getElementById("edit-scheduled-time").value = post.scheduled_local_time
+            || localDateTimeValue(new Date(post.scheduled_time));
+          editForm.action = post.edit_url;
+          const seriesNote = document.getElementById("edit-series-note");
+          seriesNote.hidden = !post.recurrence_type || post.recurrence_type === "once";
+          if (post.recurrence_type === "daily_30") {
+            seriesNote.textContent = "This updates only this scheduled occurrence. Other posts in the 30-day series stay unchanged.";
+          } else if (post.recurrence_type === "daily_forever" || post.recurrence_type === "weekend_forever") {
+            seriesNote.textContent = "This updates the next scheduled post. Future posts in this repeating series will continue with the updated media and caption.";
+          }
+          dialog.showModal();
+        };
+
+        const renderCalendar = async () => {
+          const currentRender = ++renderVersion;
+          monthLabel.textContent = monthFormatter.format(visibleMonth);
+          calendarGrid.replaceChildren(makeElement("p", "calendar-loading", "Loading your calendar…"));
+
+          const firstOfMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
+          const gridStart = new Date(firstOfMonth);
+          const mondayOffset = (gridStart.getDay() + 6) % 7;
+          gridStart.setDate(gridStart.getDate() - mondayOffset);
+          const gridEnd = new Date(gridStart);
+          gridEnd.setDate(gridEnd.getDate() + 42);
+          const params = new URLSearchParams({
+            start: gridStart.toISOString(),
+            end: gridEnd.toISOString()
+          });
+
+          try {
+            const response = await fetch(`${calendarUrl}?${params}`);
+            if (!response.ok) throw new Error("Could not load calendar posts.");
+            const payload = await response.json();
+            if (currentRender !== renderVersion) return;
+            const postsByDate = new Map();
+            for (const post of payload.posts) {
+              const date = new Date(post.scheduled_time);
+              const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+              if (!postsByDate.has(key)) postsByDate.set(key, []);
+              postsByDate.get(key).push({
+                ...post,
+                scheduled_local_time: localDateTimeValue(date),
+                edit_url: `/posts/${post.id}/edit`
+              });
+            }
+
+            const fragment = document.createDocumentFragment();
+            for (let index = 0; index < 42; index += 1) {
+              const day = new Date(gridStart);
+              day.setDate(gridStart.getDate() + index);
+              const dayKey = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+              const cell = makeElement("div", "calendar-day");
+              if (day.getMonth() !== visibleMonth.getMonth()) cell.classList.add("is-outside-month");
+              if (day.toDateString() === today.toDateString()) cell.classList.add("is-today");
+              const dayHeader = makeElement("div", "calendar-day-header");
+              dayHeader.append(makeElement("span", "calendar-day-number", String(day.getDate())));
+              cell.append(dayHeader);
+
+              const dayPosts = postsByDate.get(dayKey) || [];
+              for (const post of dayPosts) {
+                const label = `${timeFormatter.format(new Date(post.scheduled_time))} · ${post.media_type.replaceAll("_", " ")} · ${post.caption || "No caption"}`;
+                const event = post.status === "pending"
+                  ? makeElement("button", `calendar-event is-${post.status}`)
+                  : makeElement("div", `calendar-event is-${post.status}`);
+                if (post.status === "pending") {
+                  event.type = "button";
+                  event.dataset.calendarEdit = "";
+                  event.dataset.post = JSON.stringify(post);
+                  event.title = `${label} — edit pending post`;
+                  event.setAttribute("aria-label", event.title);
+                } else {
+                  event.title = label;
+                }
+                event.append(
+                  makeElement("span", "calendar-event-time", timeFormatter.format(new Date(post.scheduled_time))),
+                  makeElement("span", "calendar-event-caption", post.caption || post.media_type.replaceAll("_", " "))
+                );
+                cell.append(event);
+              }
+              fragment.append(cell);
+            }
+            calendarGrid.replaceChildren(fragment);
+          } catch (error) {
+            if (currentRender !== renderVersion) return;
+            calendarGrid.replaceChildren(makeElement("p", "calendar-error", "Calendar couldn’t load. Please try another month or refresh."));
+          }
+        };
+
+        document.getElementById("calendar-prev").addEventListener("click", () => {
+          visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
+          renderCalendar();
+        });
+        document.getElementById("calendar-next").addEventListener("click", () => {
+          visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
+          renderCalendar();
+        });
+        document.getElementById("calendar-today").addEventListener("click", () => {
+          visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+          renderCalendar();
+        });
+        document.addEventListener("click", (event) => {
+          if (event.target === dialog) {
+            dialog.close();
+            return;
+          }
+          const calendarButton = event.target.closest("[data-calendar-edit]");
+          if (calendarButton) {
+            openEditor(JSON.parse(calendarButton.dataset.post));
+            return;
+          }
+          const cardButton = event.target.closest("[data-edit-post]");
+          if (cardButton) {
+            openEditor({
+              media_url: cardButton.dataset.mediaUrl,
+              media_type: cardButton.dataset.mediaType,
+              caption: cardButton.dataset.caption,
+              scheduled_local_time: cardButton.dataset.scheduledTime,
+              recurrence_type: cardButton.dataset.recurrenceType,
+              edit_url: cardButton.dataset.editUrl
+            });
+          }
+          if (event.target.closest("[data-close-dialog]")) dialog.close();
+        });
+        renderCalendar();
+      })();
+    </script>
   </body>
 </html>

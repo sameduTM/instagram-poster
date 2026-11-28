@@ -1,4 +1,4 @@
-# Instagram Auto-Poster (Flask)
+# PostMuse — Instagram Publishing Studio
 
 A complete, self-hosted Instagram automation tool: connect an Instagram
 Business/Creator account, upload media, schedule posts, and let a background
@@ -127,8 +127,40 @@ In the dashboard:
 The post list can be filtered by status. Failed posts are automatically deleted
 by default; turn off **Auto-delete failed posts** above the list to keep failures
 available for review. When cleanup is off, you can delete a failed post
-individually or delete all failed posts at once. This preference is saved in the
-database and applies to future publishing failures.
+individually or delete all failed posts at once. You can also select pending and
+failed posts on the current page and delete them together; published,
+processing, and canceled posts are protected from bulk deletion. This preference
+is saved in the database and applies to future publishing failures.
+You can switch between connected accounts or disconnect the selected account from
+the account menu. Disconnecting removes its saved token but keeps its post history;
+queued or currently publishing posts must be cleared before disconnecting. This
+removes the token from this app only—revoke the app's access in Instagram settings
+as well if you want to revoke it with Meta.
+
+The dashboard also shows status totals, an upcoming-post timeline, and media
+previews in a responsive post library.
+Pending posts can be edited or rescheduled from the post card or calendar.
+The monthly calendar displays post statuses and browser-local times; recurring
+post edits follow the series behavior shown in the editor.
+Save an unfinished composition as a draft, reopen it later, and keep reusable
+caption templates for each connected Instagram account. Scheduling a saved draft
+removes it from the drafts list; deleting a draft or template does not affect
+scheduled posts.
+
+An optional **WhatsApp Auto-Poster** shortcut appears in the dashboard header.
+Set `WHATSAPP_AUTO_POSTER_URL` in `.env` to the destination URL to enable it;
+the shortcut stays inactive until a valid `http://` or `https://` URL is set.
+For Docker Compose, set the same variable in `.env` and recreate the web
+service for the change to take effect.
+
+The dashboard includes publishing activity and a suggested posting slot based
+on recent successful publishes recorded by this app. This reflects publishing
+cadence only; reach and engagement are not available without Instagram Insights
+permissions and API integration. The optional AI caption assistant uses OpenAI:
+set `OPENAI_API_KEY` in `.env` (and optionally `OPENAI_MODEL`, default
+`gpt-4.1-mini`). Caption briefs and existing captions are sent to OpenAI when
+you request a draft or rewrite. Generated text is placed in the editor for you
+to review; it is never published automatically.
 
 Or via the JSON API (handy for cron jobs / other scripts):
 

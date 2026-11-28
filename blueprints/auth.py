@@ -48,12 +48,13 @@ def callback():
 
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=long_lived["expires_in"])
 
-        db.save_account(
+        account_id = db.save_account(
             ig_user_id=str(info["user_id"]),
             username=info.get("username"),
             access_token=long_lived["access_token"],
             token_expires_at=expires_at.isoformat(),
         )
+        db.set_active_account(account_id)
         flash(f"Connected Instagram account @{info.get('username')}", "success")
     except InstagramAPIError as e:
         flash(f"Failed to connect Instagram account: {e}", "error")

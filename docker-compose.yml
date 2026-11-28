@@ -27,6 +27,9 @@ services:
     environment:
       DATABASE_PATH: /data/app.db
       BASE_URL: ${BASE_URL:-https://instagram.codeken.me}
+      WHATSAPP_AUTO_POSTER_URL: ${WHATSAPP_AUTO_POSTER_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
       INSTAGRAM_REDIRECT_URI: ${INSTAGRAM_REDIRECT_URI:-https://instagram.codeken.me/auth/callback}
       INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
       INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
